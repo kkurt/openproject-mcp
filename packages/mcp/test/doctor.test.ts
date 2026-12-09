@@ -45,6 +45,16 @@ describe('runDoctor', () => {
     expect(out).toContain('Start a NEW Claude Code session');
   });
 
+  it('distinguishes unset protected transitions (defaults) from an empty value (none)', async () => {
+    const base = { OPENPROJECT_URL: 'https://op.test', OPENPROJECT_API_KEY: 'k' };
+    const unset = harness(base);
+    await runDoctor(unset.io);
+    expect(unset.lines.join('\n')).toContain('<not set> (default: Closed,Rejected)');
+    const empty = harness({ ...base, OPENPROJECT_PROTECTED_TRANSITIONS: '' });
+    await runDoctor(empty.io);
+    expect(empty.lines.join('\n')).toContain('<empty> (no protected transitions)');
+  });
+
   it('returns 2 with a rotate hint on auth failure', async () => {
     const { AuthError } = await import('@openproject-agent/core');
     const { io, lines } = harness(

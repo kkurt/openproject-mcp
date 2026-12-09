@@ -26,10 +26,12 @@ export function loadConfigFromEnv(env: NodeJS.ProcessEnv = process.env): McpConf
   if (!url) throw new Error('OPENPROJECT_URL environment variable is required');
   if (!apiKey) throw new Error('OPENPROJECT_API_KEY environment variable is required');
 
-  const protectedRaw = env.OPENPROJECT_PROTECTED_TRANSITIONS?.trim();
-  const protectedTransitions = protectedRaw
-    ? protectedRaw.split(',').map((s) => s.trim()).filter(Boolean)
-    : [...DEFAULT_PROTECTED_TRANSITIONS];
+  // Unset -> defaults; set but empty -> nothing is protected.
+  const protectedRaw = env.OPENPROJECT_PROTECTED_TRANSITIONS;
+  const protectedTransitions =
+    protectedRaw === undefined
+      ? [...DEFAULT_PROTECTED_TRANSITIONS]
+      : protectedRaw.split(',').map((s) => s.trim()).filter(Boolean);
 
   return {
     url,

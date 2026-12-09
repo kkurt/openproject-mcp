@@ -79,7 +79,8 @@ export function applyEnvFallback(env: NodeJS.ProcessEnv = process.env): EnvFallb
     }
     const appliedKeys: string[] = [];
     for (const [key, value] of Object.entries(parsed)) {
-      if (key.startsWith('OPENPROJECT_') && !env[key]?.trim() && value) {
+      // An empty file value still fills an unset key (OPENPROJECT_PROTECTED_TRANSITIONS= protects nothing).
+      if (key.startsWith('OPENPROJECT_') && !env[key]?.trim() && (value || env[key] === undefined)) {
         env[key] = value;
         appliedKeys.push(key);
       }

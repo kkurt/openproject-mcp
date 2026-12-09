@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { loadConfigFromEnv } from '@openproject-agent/mcp';
 import { buildMcpConfig } from '@openproject-agent/orchestrator';
 
 describe('buildMcpConfig', () => {
@@ -19,5 +20,16 @@ describe('buildMcpConfig', () => {
       OPENPROJECT_READONLY: 'true',
       OPENPROJECT_PROTECTED_TRANSITIONS: 'Closed,Rejected',
     });
+  });
+
+  it('hands an empty protectedTransitions to the server as "protect nothing", not the defaults', () => {
+    const cfg = buildMcpConfig({
+      serverPath: '/x/dist/bin.js',
+      url: 'https://op.test',
+      apiKey: 'secret',
+      readOnly: true,
+      protectedTransitions: [],
+    });
+    expect(loadConfigFromEnv(cfg.mcpServers.openproject.env).protectedTransitions).toEqual([]);
   });
 });

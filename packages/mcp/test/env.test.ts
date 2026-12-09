@@ -2,7 +2,13 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { applyEnvFallback, maskValue, parseEnvFile } from '@openproject-agent/mcp';
+import {
+  applyEnvFallback,
+  DEFAULT_PROTECTED_TRANSITIONS,
+  loadConfigFromEnv,
+  maskValue,
+  parseEnvFile,
+} from '@openproject-agent/mcp';
 
 describe('parseEnvFile', () => {
   it('parses KEY=VALUE, ignores comments/blank lines, strips quotes', () => {
@@ -53,6 +59,35 @@ describe('applyEnvFallback', () => {
     const res = applyEnvFallback(env);
     expect(res.loadedFrom).toBeNull();
     expect(res.appliedKeys).toEqual([]);
+  });
+
+  it('applies an empty file value to an unset key, but never an empty over a blank one', async () => {
+    const envFile = path.join(dir, '.env');
+    await writeFile(envFile, 'OPENPROJECT_URL=https://from-file.test\nOPENPROJECT_API_KEY=\nOPENPROJECT_PROTECTED_TRANSITIONS=\n');
+    const env: NodeJS.ProcessEnv = { OPENPROJECT_ENV_FILE: envFile, OPENPROJECT_API_KEY: '' };
+    const res = applyEnvFallback(env);
+    expect(env.OPENPROJECT_PROTECTED_TRANSITIONS).toBe('');
+    expect(res.appliedKeys.sort()).toEqual(['OPENPROJECT_PROTECTED_TRANSITIONS', 'OPENPROJECT_URL']);
+  });
+});
+
+describe('loadConfigFromEnv protectedTransitions', () => {
+  const base = { OPENPROJECT_URL: 'https://op.test', OPENPROJECT_API_KEY: 'k' };
+
+  it('uses the defaults when unset', () => {
+    expect(loadConfigFromEnv(base).protectedTransitions).toEqual(DEFAULT_PROTECTED_TRANSITIONS);
+  });
+
+  it('protects nothing when set but empty', () => {
+    expect(loadConfigFromEnv({ ...base, OPENPROJECT_PROTECTED_TRANSITIONS: '' }).protectedTransitions).toEqual([]);
+    expect(loadConfigFromEnv({ ...base, OPENPROJECT_PROTECTED_TRANSITIONS: ' , ' }).protectedTransitions).toEqual([]);
+  });
+
+  it('parses a comma-separated list', () => {
+    expect(loadConfigFromEnv({ ...base, OPENPROJECT_PROTECTED_TRANSITIONS: ' Rejected , On hold ' }).protectedTransitions).toEqual([
+      'Rejected',
+      'On hold',
+    ]);
   });
 });
 

@@ -56,7 +56,8 @@ HTTP Basic **password** with the fixed username `apikey`
    - `targetRepo` — absolute path to the repo Claude Code should work in.
    - `filters` — which work packages to pull (`types`, `statuses`, `assignee: "me"`, ...).
    - `statusFlow` — `{ start, success, blocked }` status names the orchestrator advances to.
-   - `protectedTransitions` — statuses that always require human approval (default `Closed`, `Rejected`).
+   - `protectedTransitions` — statuses that always require human approval (default `Closed`, `Rejected`;
+     `[]` protects nothing).
    - `claude.allowedTools` / `disallowedTools` — the tools spawned Claude Code may use;
      built-in tools not listed in `allowedTools` are not available at all. The default scopes
      file tools to the target repo (`Read(./**)`, `Edit(./**)`, ...); a bare `Read` or `Edit`
@@ -102,7 +103,8 @@ is missing from the registration, the server falls back to a `.env` file, search
 order: `$OPENPROJECT_ENV_FILE`, `./.env` (cwd), the package's `.env`, this repo's `.env`.
 Set `OPENPROJECT_NO_ENV_FILE=1` to disable the fallback. Optional env:
 `OPENPROJECT_READONLY=true` (block all writes),
-`OPENPROJECT_PROTECTED_TRANSITIONS=Closed,Rejected`, and `OPENPROJECT_START_STATUS="In progress"`
+`OPENPROJECT_PROTECTED_TRANSITIONS=Closed,Rejected` (the default when unset; an empty value
+protects nothing), and `OPENPROJECT_START_STATUS="In progress"`
 (the status `start_work_package` moves a work package to).
 
 Or add a project-scoped `.mcp.json` (checked into a repo Claude Code runs in). Use

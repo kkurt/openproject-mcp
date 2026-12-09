@@ -37,7 +37,14 @@ export async function runDoctor(io: DoctorIO): Promise<number> {
   log(`OPENPROJECT_URL                   = ${url ?? '<not set>'}`);
   log(`OPENPROJECT_API_KEY               = ${maskValue(apiKey)}`);
   log(`OPENPROJECT_READONLY              = ${env.OPENPROJECT_READONLY ?? '<not set> (writes enabled)'}`);
-  log(`OPENPROJECT_PROTECTED_TRANSITIONS = ${env.OPENPROJECT_PROTECTED_TRANSITIONS ?? `<not set> (default: ${DEFAULT_PROTECTED_TRANSITIONS.join(',')})`}`);
+  const protectedRaw = env.OPENPROJECT_PROTECTED_TRANSITIONS;
+  log(
+    `OPENPROJECT_PROTECTED_TRANSITIONS = ${
+      protectedRaw === undefined
+        ? `<not set> (default: ${DEFAULT_PROTECTED_TRANSITIONS.join(',')})`
+        : protectedRaw.trim() || '<empty> (no protected transitions)'
+    }`,
+  );
   log(`OPENPROJECT_START_STATUS          = ${env.OPENPROJECT_START_STATUS ?? `<not set> (default: ${DEFAULT_START_STATUS})`}`);
 
   if (!url) {

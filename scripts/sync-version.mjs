@@ -1,4 +1,5 @@
-// Copy the root package.json version into every workspace package and the code-level VERSION.
+// Copy the root package.json version into every workspace package, the code-level VERSION
+// and the README install command.
 // Runs as the `version` lifecycle script of `npm version`, which then commits and tags vX.Y.Z.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -10,10 +11,10 @@ if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version ?? '')) {
   throw new Error(`Root package.json has no valid semver version (got ${JSON.stringify(version)})`);
 }
 
-/** Replace the first match of `pattern` in `file`; a file without a match is an error, not a skip. */
+/** Replace `pattern` (first match, or all with the g flag) in `file`; no match is an error, not a skip. */
 function sync(file, pattern, replacement) {
   const before = readFileSync(file, 'utf8');
-  if (!pattern.test(before)) throw new Error(`No version to update in ${relative(root, file)}`);
+  if (before.search(pattern) === -1) throw new Error(`No version to update in ${relative(root, file)}`);
   const after = before.replace(pattern, replacement);
   if (after === before) return;
   writeFileSync(file, after);
@@ -25,3 +26,8 @@ for (const entry of readdirSync(join(root, 'packages'), { withFileTypes: true })
   sync(join(root, 'packages', entry.name, 'package.json'), /"version":\s*"[^"]*"/, `"version": "${version}"`);
 }
 sync(join(root, 'packages', 'core', 'src', 'version.ts'), /export const VERSION = '[^']*';/, `export const VERSION = '${version}';`);
+sync(
+  join(root, 'README.md'),
+  /releases\/download\/v[^/\s]+\/openproject-agent-[^\s)]+\.tgz/g,
+  `releases/download/v${version}/openproject-agent-${version}.tgz`,
+);

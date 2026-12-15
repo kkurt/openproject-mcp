@@ -17,4 +17,12 @@ describe('release version', () => {
     }
     expect(VERSION).toBe(expected);
   });
+
+  it('the README install command points at the current release', () => {
+    const expected = versionOf(root);
+    const readme = readFileSync(join(root, 'README.md'), 'utf8');
+    const urls = readme.match(/releases\/download\/v[^/\s]+\/openproject-agent-[^\s)]+\.tgz/g) ?? [];
+    expect(urls.length).toBeGreaterThan(0);
+    for (const url of urls) expect(url).toBe(`releases/download/v${expected}/openproject-agent-${expected}.tgz`);
+  });
 });

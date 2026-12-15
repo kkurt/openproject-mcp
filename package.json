@@ -16,11 +16,13 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "release:pack": "tsc --build && node scripts/pack-release.mjs",
     "version": "node scripts/sync-version.mjs && git add packages/*/package.json packages/core/src/version.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.18.0",
     "@types/node": "^24.0.0",
+    "esbuild": "^0.28.2",
     "eslint": "^9.18.0",
     "globals": "^15.14.0",
     "msw": "^2.15.0",

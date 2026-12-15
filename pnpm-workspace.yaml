@@ -3,4 +3,7 @@ packages:
 # msw's postinstall only builds the browser service worker; we only use msw/node
 # for tests, so its build script is intentionally not run.
 allowBuilds:
+  # esbuild's postinstall only repairs or links the platform binary; pnpm installs that
+  # binary from esbuild's optional @esbuild/* package, which its JS API uses directly.
+  esbuild: false
   msw: false

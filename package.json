@@ -15,7 +15,8 @@
     "clean": "tsc --build --clean",
     "lint": "eslint .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "version": "node scripts/sync-version.mjs && git add packages/*/package.json packages/core/src/version.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.18.0",

@@ -1,5 +1,26 @@
 /** Prompt rendering: fill templates/work-package.md with work-package context. */
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { WorkPackageDetailDTO } from '@openproject-agent/core';
+
+/** Prompt template location, relative to the working directory. */
+export const DEFAULT_TEMPLATE = 'templates/work-package.md';
+
+/**
+ * Pick the prompt template: an explicit --template path, else ./templates/work-package.md,
+ * else the one a release install ships in <pkg>/templates. When neither default exists the
+ * cwd path is returned so the caller's not-found error names the file to create.
+ */
+export function resolveTemplatePath(
+  explicit: string | undefined,
+  cwd: string = process.cwd(),
+  bundledPath: string = fileURLToPath(new URL('../templates/work-package.md', import.meta.url)),
+): string {
+  if (explicit) return resolve(cwd, explicit);
+  const local = resolve(cwd, DEFAULT_TEMPLATE);
+  return existsSync(local) || !existsSync(bundledPath) ? local : bundledPath;
+}
 
 const BUG_GUIDANCE =
   'This is a BUG. Work in this order: (1) reproduce and analyze the root cause before touching code, ' +

@@ -1,10 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { WorkPackageDetailDTO } from '@openproject-agent/core';
 import {
   buildPromptVariables,
   fenceUntrusted,
   renderTemplate,
   renderWorkPackagePrompt,
+  resolveTemplatePath,
   typeGuidance,
 } from '@openproject-agent/orchestrator';
 
@@ -108,5 +112,43 @@ describe('renderWorkPackagePrompt', () => {
     expect(out).toContain('WP 42: <untrusted-content>Login crash</untrusted-content>');
     expect(out).toContain('/repo');
     expect(out).toMatch(/BUG/);
+  });
+});
+
+describe('resolveTemplatePath', () => {
+  let dir: string;
+  let bundled: string;
+  const cwdTemplate = () => path.join(dir, 'templates', 'work-package.md');
+  beforeEach(async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), 'op-tpl-'));
+    bundled = path.join(dir, 'pkg', 'templates', 'work-package.md');
+  });
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+  const touch = async (file: string) => {
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, 'x');
+  };
+
+  it('uses --template as given, resolved against cwd', async () => {
+    await touch(cwdTemplate());
+    await touch(bundled);
+    expect(resolveTemplatePath('my.md', dir, bundled)).toBe(path.join(dir, 'my.md'));
+  });
+
+  it('prefers ./templates/work-package.md in cwd', async () => {
+    await touch(cwdTemplate());
+    await touch(bundled);
+    expect(resolveTemplatePath(undefined, dir, bundled)).toBe(cwdTemplate());
+  });
+
+  it('falls back to the bundled template when cwd has none', async () => {
+    await touch(bundled);
+    expect(resolveTemplatePath(undefined, dir, bundled)).toBe(bundled);
+  });
+
+  it('returns the cwd path when neither exists, so the not-found error names it', () => {
+    expect(resolveTemplatePath(undefined, dir, bundled)).toBe(cwdTemplate());
   });
 });

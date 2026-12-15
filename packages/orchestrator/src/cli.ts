@@ -12,12 +12,12 @@ import { loadConfig, maskSecret, type AppConfig } from './config.js';
 import { createLogger, type Logger } from './logger.js';
 import { buildMcpConfig, resolveMcpServerBin } from './mcp-config.js';
 import { runOrchestrator, type ConfirmDecision, type RunAgent, type RunSummary } from './orchestrator.js';
+import { DEFAULT_TEMPLATE, resolveTemplatePath } from './prompt.js';
 import { buildQueue } from './queue.js';
 import { agentEnv, runClaude } from './runner.js';
 import { StateStore } from './state.js';
 
 const DEFAULT_CONFIG = 'openproject-agent.config.json';
-const DEFAULT_TEMPLATE = 'templates/work-package.md';
 const STATE_DIR = '.openproject-agent';
 
 interface CommonOpts {
@@ -65,7 +65,7 @@ async function bootstrap(opts: CommonOpts & { write?: boolean }): Promise<Bootst
 }
 
 async function loadTemplate(templatePath: string | undefined): Promise<string> {
-  const p = path.resolve(templatePath ?? DEFAULT_TEMPLATE);
+  const p = resolveTemplatePath(templatePath);
   try {
     return await readFile(p, 'utf8');
   } catch {
@@ -149,7 +149,7 @@ program
   .command('run')
   .description('Process work packages sequentially.')
   .option('--config <path>', 'config file', DEFAULT_CONFIG)
-  .option('--template <path>', 'prompt template', DEFAULT_TEMPLATE)
+  .option('--template <path>', 'prompt template (default: ./templates/work-package.md, else the built-in one)')
   .option('--project <id>', 'override project identifier')
   .option('--types <list>', 'comma-separated type names (override)')
   .option('--limit <n>', 'max work packages')

@@ -22,11 +22,46 @@ the agent's environment. These are guardrails, not a sandbox: read the
 ## Prerequisites
 
 - **Node.js 20+** (developed on 24)
-- **pnpm** (`npm i -g pnpm`)
+- **pnpm** (`npm i -g pnpm`) — only to build from source
 - **Claude Code CLI** (`claude`) available on your `PATH` — the orchestrator shells out to it.
 - An **OpenProject** instance and an **API key**.
 
-## Install & build
+## Install (no clone)
+
+```bash
+npm install -g openproject-agent
+openproject-mcp --version
+```
+
+The package is self-contained: all dependencies are bundled into it, so npm fetches nothing
+else. The same tarball is attached to every
+[GitHub release](https://github.com/kkurt/openproject-mcp/releases), for machines that can
+reach GitHub but not the npm registry:
+
+```bash
+npm install -g https://github.com/kkurt/openproject-mcp/releases/download/v0.1.0/openproject-agent-0.1.0.tgz
+```
+
+Either way, that puts two commands on your `PATH`: `openproject-mcp` (the MCP server) and
+`openproject-agent` (the orchestrator). Register the server with the installed command:
+
+```bash
+claude mcp add openproject -s user -e OPENPROJECT_URL=https://openproject.example.com -e OPENPROJECT_API_KEY=your-api-key -- openproject-mcp
+```
+
+- The rest of [Use the MCP server with Claude Code](#use-the-mcp-server-with-claude-code)
+  applies: wherever it says `node <path>/packages/mcp/dist/bin.js`, use `openproject-mcp`
+  (e.g. `openproject-mcp --doctor`). If a client cannot start the bare command, register
+  `node "<npm root -g>/openproject-agent/dist/openproject-mcp.js"` instead.
+- Run the orchestrator as `openproject-agent list`, `openproject-agent run ...` from a
+  directory holding your `openproject-agent.config.json` and `.env`. Starting points ship in
+  the package (`npm root -g` shows where): `examples/openproject-agent.config.json` and
+  `.env.example`. Without a `templates/work-package.md` in that directory, the built-in
+  template is used.
+- Upgrade with `npm install -g openproject-agent@latest` (or a newer release URL); remove
+  with `npm uninstall -g openproject-agent`.
+
+## Install from source
 
 ```bash
 pnpm install
@@ -100,8 +135,9 @@ claude mcp add openproject -s user \
 
 **Both env vars are mandatory** (`OPENPROJECT_URL`, `OPENPROJECT_API_KEY`) — but if either
 is missing from the registration, the server falls back to a `.env` file, searched in this
-order: `$OPENPROJECT_ENV_FILE`, `./.env` (cwd), the package's `.env`, this repo's `.env`.
-Set `OPENPROJECT_NO_ENV_FILE=1` to disable the fallback. Optional env:
+order: `$OPENPROJECT_ENV_FILE`, `./.env` (cwd), the package's `.env`, this repo's `.env`
+(source checkouts only; with a release install, put the vars in the registration or point
+`OPENPROJECT_ENV_FILE` at a file). Set `OPENPROJECT_NO_ENV_FILE=1` to disable the fallback. Optional env:
 `OPENPROJECT_READONLY=true` (block all writes),
 `OPENPROJECT_PROTECTED_TRANSITIONS=Closed,Rejected` (the default when unset; an empty value
 protects nothing), and `OPENPROJECT_START_STATUS="In progress"`
@@ -324,6 +360,8 @@ packages/mcp/           MCP stdio server (uses core)
 packages/orchestrator/  CLI, prompt rendering, Claude runner, state store
 templates/work-package.md
 openproject-agent.config.json
+scripts/                version sync and release packaging
+.github/workflows/      release workflow
 ```
 
 ## Testing
@@ -331,6 +369,27 @@ openproject-agent.config.json
 `pnpm test` runs the full suite with **msw**-mocked HTTP and an in-memory MCP client — no
 live OpenProject or Claude Code process is needed. `pnpm build` (tsc) and `pnpm lint` must
 also pass.
+
+## Releasing
+
+All packages share one [semver](https://semver.org/) version; the root `package.json` is the
+source of truth. To release:
+
+```bash
+npm version minor -m "chore(release): v%s"   # or patch / major; needs a clean working tree
+git push --follow-tags
+```
+
+`npm version` copies the new version into every package, into what `--version` prints and
+into the README install URL (`scripts/sync-version.mjs`), then commits and tags `vX.Y.Z`.
+The pushed tag runs [`.github/workflows/release.yml`](.github/workflows/release.yml): it
+checks that the tag matches `package.json`, builds, tests, lints, bundles and smoke-tests the
+tarball, publishes it to npm, and creates the GitHub release with the commits since the
+previous tag as notes. npm publishing uses
+[trusted publishing](https://docs.npmjs.com/trusted-publishers/) (GitHub OIDC, no stored npm
+token), configured on npmjs.com for this repository and `release.yml`; a version that is
+already on npm is not published again. `pnpm release:pack` runs the same bundling and smoke
+test locally (output in `release/`).
 
 ## License
 

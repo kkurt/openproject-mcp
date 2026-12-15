@@ -383,10 +383,18 @@ git push --follow-tags
 
 `npm version` copies the new version into every package, into what `--version` prints and
 into the README install URL (`scripts/sync-version.mjs`), then commits and tags `vX.Y.Z`.
+Keep npm lifecycle scripts enabled (no `--ignore-scripts`): that copy step is one of them, and
+CI rejects a tag whose files are out of step (`node scripts/sync-version.mjs --check`).
+
 The pushed tag runs [`.github/workflows/release.yml`](.github/workflows/release.yml): it
-checks that the tag matches `package.json`, builds, tests, lints, bundles and smoke-tests the
+checks the tag against `package.json`, builds, tests, lints, bundles and smoke-tests the
 tarball, publishes it to npm, and creates the GitHub release with the commits since the
-previous tag as notes. npm publishing uses
+previous release as notes.
+
+For a release candidate, `npm version prerelease --preid rc -m "chore(release): v%s"` gives
+`X.Y.Z-rc.N`: it is published under the npm `next` dist-tag (`npm install -g
+openproject-agent@next`), marked as a prerelease on GitHub, and leaves the README install URL
+on the last stable release. npm publishing uses
 [trusted publishing](https://docs.npmjs.com/trusted-publishers/) (GitHub OIDC, no stored npm
 token), configured on npmjs.com for this repository and `release.yml`; a version that is
 already on npm is not published again. `pnpm release:pack` runs the same bundling and smoke

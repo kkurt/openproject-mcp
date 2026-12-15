@@ -27,8 +27,7 @@ jobs:
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
 
-      - run: pnpm install --frozen-lockfile
-
+      # Before installing anything: a wrong tag or a half-synced version fails in seconds.
       - name: Tag must match the package.json version
         run: |
           expected="v$(node -p "require('./package.json').version")"
@@ -36,6 +35,9 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME does not match package.json ($expected). Bump with npm version, then push the tag it creates."
             exit 1
           fi
+          node scripts/sync-version.mjs --check
+
+      - run: pnpm install --frozen-lockfile
 
       - run: pnpm build
       - run: pnpm test
@@ -46,21 +48,29 @@ jobs:
       - name: Publish to npm
         run: |
           version="${GITHUB_REF_NAME#v}"
+          # npm refuses to publish a prerelease (1.2.0-rc.1) without --tag; keep it off "latest".
+          dist_tag=latest
+          case "$version" in *-*) dist_tag=next ;; esac
           # Fails the step if the registry cannot be read; a single version comes back unwrapped.
           published="$(npm view openproject-agent versions --json)"
           if node -e 'process.exit([].concat(JSON.parse(process.argv[1])).includes(process.argv[2]) ? 0 : 1)' "$published" "$version"; then
             echo "openproject-agent@$version is already on npm; not publishing it again."
           else
-            npm publish "release/openproject-agent-$version.tgz"
+            npm publish "release/openproject-agent-$version.tgz" --tag "$dist_tag"
           fi
 
       - name: Release notes
         run: |
-          # The first release has no earlier v* tag; its notes then cover the whole history.
-          # A git failure here fails the step (bash -e) instead of silently widening the notes.
+          # Notes cover the commits since the previous release; a stable release skips earlier
+          # prereleases, and the first release covers the whole history. A git failure fails
+          # the step (bash -e) instead of silently widening the notes.
           earlier="$(git tag --list 'v*' --merged "$GITHUB_REF_NAME^")"
+          case "$GITHUB_REF_NAME" in
+            *-*) exclude=() ;;
+            *) exclude=(--exclude 'v*-*'); earlier="$(printf '%s\n' "$earlier" | grep -v -- '-' || true)" ;;
+          esac
           prev=''
-          if [ -n "$earlier" ]; then prev="$(git describe --tags --abbrev=0 --match 'v*' "$GITHUB_REF_NAME^")"; fi
+          if [ -n "$earlier" ]; then prev="$(git describe --tags --abbrev=0 --match 'v*' "${exclude[@]}" "$GITHUB_REF_NAME^")"; fi
           {
             echo '## Install'
             echo
@@ -79,6 +89,8 @@ jobs:
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >
-          gh release create "$GITHUB_REF_NAME" release/openproject-agent-*.tgz
-          --title "$GITHUB_REF_NAME" --notes-file release-notes.md --verify-tag
+        run: |
+          prerelease=()
+          case "$GITHUB_REF_NAME" in *-*) prerelease=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" release/openproject-agent-*.tgz \
+            --title "$GITHUB_REF_NAME" --notes-file release-notes.md --verify-tag "${prerelease[@]}"

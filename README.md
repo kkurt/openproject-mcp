@@ -36,10 +36,11 @@ openproject-mcp --version
 The package is self-contained: all dependencies are bundled into it, so npm fetches nothing
 else. The same tarball is attached to every
 [GitHub release](https://github.com/kkurt/openproject-mcp/releases), for machines that can
-reach GitHub but not the npm registry:
+reach GitHub but not the npm registry (npm 12+ refuses URL installs unless you pass
+`--allow-remote`):
 
 ```bash
-npm install -g https://github.com/kkurt/openproject-mcp/releases/download/v0.1.0/openproject-agent-0.1.0.tgz
+npm install -g --allow-remote=root https://github.com/kkurt/openproject-mcp/releases/download/v0.1.0/openproject-agent-0.1.0.tgz
 ```
 
 Either way, that puts two commands on your `PATH`: `openproject-mcp` (the MCP server) and

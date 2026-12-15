@@ -67,7 +67,7 @@ jobs:
             echo '```bash'
             echo "npm install -g openproject-agent@${GITHUB_REF_NAME#v}"
             echo '# or, without the npm registry, from the asset below:'
-            echo "npm install -g https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/openproject-agent-${GITHUB_REF_NAME#v}.tgz"
+            echo "npm install -g --allow-remote=root https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/openproject-agent-${GITHUB_REF_NAME#v}.tgz"
             echo '```'
             echo
             echo "## Changes${prev:+ since $prev}"

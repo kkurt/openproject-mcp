@@ -30,9 +30,6 @@ const EXTRA_FILES = {
   'openproject-agent.config.json': 'examples/openproject-agent.config.json',
 };
 
-/** The MCP server must expose at least these tools after bundling. */
-const SMOKE_TOOLS = ['get_work_package', 'list_work_packages', 'update_work_package', 'add_comment'];
-
 function run(command, cwd) {
   return execSync(command, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
 }
@@ -189,18 +186,29 @@ function mcpHandshake(serverPath) {
 async function smokeTest(tarball) {
   const prefix = mkdtempSync(join(os.tmpdir(), 'op-release-smoke-'));
   try {
-    run(`npm install --no-audit --no-fund --prefix "${prefix}" "${tarball}"`, prefix);
-    const installed = join(prefix, 'node_modules', 'openproject-agent');
+    // A global install into a throwaway prefix, so the bins run through npm's shims as they
+    // do on a user's PATH (bin mapping, shebang, executable bit).
+    run(`npm install -g --no-audit --no-fund --prefix "${prefix}" "${tarball}"`, prefix);
+    const windows = process.platform === 'win32';
+    const binDir = windows ? prefix : join(prefix, 'bin');
+    const installed = join(prefix, ...(windows ? [] : ['lib']), 'node_modules', 'openproject-agent');
     for (const name of Object.keys(ENTRIES)) {
-      const printed = run(`"${process.execPath}" "${join(installed, 'dist', `${name}.js`)}" --version`, prefix).trim();
+      const printed = run(`"${join(binDir, windows ? `${name}.cmd` : name)}" --version`, prefix).trim();
       if (printed !== version) throw new Error(`${name} --version printed '${printed}', expected '${version}'`);
     }
-    const { serverVersion, tools, callError } = await mcpHandshake(join(installed, 'dist', 'openproject-mcp.js'));
-    if (serverVersion !== version) throw new Error(`MCP serverInfo.version is '${serverVersion}', expected '${version}'`);
-    const missing = SMOKE_TOOLS.filter((t) => !tools.includes(t));
-    if (missing.length > 0) throw new Error(`MCP server does not list: ${missing.join(', ')}`);
-    console.log(`smoke: tools/call list_statuses -> tool error as expected: ${callError.split('\n')[0].slice(0, 120)}`);
-    return tools.length;
+    const bundled = await mcpHandshake(join(installed, 'dist', 'openproject-mcp.js'));
+    if (bundled.serverVersion !== version) {
+      throw new Error(`MCP serverInfo.version is '${bundled.serverVersion}', expected '${version}'`);
+    }
+    // Bundling must not lose or add tools: compare with the unbundled workspace build.
+    const unbundled = await mcpHandshake(join(root, ENTRIES['openproject-mcp']));
+    const lost = unbundled.tools.filter((t) => !bundled.tools.includes(t));
+    const added = bundled.tools.filter((t) => !unbundled.tools.includes(t));
+    if (unbundled.tools.length === 0 || lost.length > 0 || added.length > 0) {
+      throw new Error(`Bundled MCP tools differ from the workspace build (missing: ${lost.join(', ') || '-'}; extra: ${added.join(', ') || '-'})`);
+    }
+    console.log(`smoke: tools/call list_statuses -> tool error as expected: ${bundled.callError.split('\n')[0].slice(0, 120)}`);
+    return bundled.tools.length;
   } finally {
     rmSync(prefix, { recursive: true, force: true });
   }

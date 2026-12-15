@@ -1,6 +1,8 @@
 /** Build the --mcp-config payload that wires our MCP server into spawned Claude Code. */
+import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export interface McpServerEntry {
   command: string;
@@ -41,8 +43,13 @@ export function buildMcpConfig(opts: BuildMcpConfigOptions): McpConfigFile {
   };
 }
 
-/** Resolve the built MCP server bin path from the installed @openproject-agent/mcp package. */
-export function resolveMcpServerBin(): string {
+/**
+ * Resolve the MCP server bin: the release bundle ships it next to the orchestrator as
+ * openproject-mcp.js; in the workspace it is dist/bin.js of @openproject-agent/mcp.
+ */
+export function resolveMcpServerBin(moduleDir: string = dirname(fileURLToPath(import.meta.url))): string {
+  const bundled = join(moduleDir, 'openproject-mcp.js');
+  if (existsSync(bundled)) return bundled;
   const require = createRequire(import.meta.url);
   const indexPath = require.resolve('@openproject-agent/mcp');
   return join(dirname(indexPath), 'bin.js');

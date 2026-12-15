@@ -1,6 +1,9 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loadConfigFromEnv } from '@openproject-agent/mcp';
-import { buildMcpConfig } from '@openproject-agent/orchestrator';
+import { buildMcpConfig, resolveMcpServerBin } from '@openproject-agent/orchestrator';
 
 describe('buildMcpConfig', () => {
   it('wires the server command, args and env (read-only for sub-agents)', () => {
@@ -31,5 +34,18 @@ describe('buildMcpConfig', () => {
       protectedTransitions: [],
     });
     expect(loadConfigFromEnv(cfg.mcpServers.openproject.env).protectedTransitions).toEqual([]);
+  });
+});
+
+describe('resolveMcpServerBin', () => {
+  it('prefers openproject-mcp.js next to the orchestrator (release bundle)', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'op-bin-'));
+    try {
+      const bundled = path.join(dir, 'openproject-mcp.js');
+      await writeFile(bundled, '');
+      expect(resolveMcpServerBin(dir)).toBe(bundled);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

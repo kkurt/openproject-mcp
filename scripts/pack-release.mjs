@@ -6,7 +6,7 @@ import { execSync, spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -124,8 +124,9 @@ function pack() {
  * initialize, tools/list and one tools/call against the installed MCP server over stdio.
  * The call targets a closed port, so it must come back as a tool error: that runs the
  * bundled argument validation, API client, fetch and error mapping without a server.
+ * Resolves only after the server has exited (it exits when its stdin closes).
  */
-function mcpHandshake(serverPath) {
+export function mcpHandshake(serverPath) {
   return new Promise((resolvePromise, reject) => {
     const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, OPENPROJECT_URL: 'http://127.0.0.1:9', OPENPROJECT_API_KEY: 'smoke', OPENPROJECT_NO_ENV_FILE: '1' };
     const child = spawn(process.execPath, [serverPath], { env, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -133,30 +134,41 @@ function mcpHandshake(serverPath) {
     let stderr = '';
     let serverVersion;
     let tools;
-    const timer = setTimeout(() => {
+    let result; // complete once the last reply is in; handed back when the server has exited
+    let settled = false;
+    const fail = (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
       child.kill();
-      reject(new Error(`MCP handshake timed out. Server stderr:\n${stderr}`));
-    }, 30000);
+      reject(err);
+    };
+    const timer = setTimeout(() => fail(new Error(`MCP handshake timed out. Server stderr:\n${stderr}`)), 30000);
     const send = (msg) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...msg }) + '\n');
     child.stderr.on('data', (d) => (stderr += d));
-    child.on('error', (err) => {
-      clearTimeout(timer);
-      reject(err);
-    });
+    child.on('error', fail);
     child.on('exit', (code) => {
+      if (code !== 0) return fail(new Error(`MCP server exited with ${code}. stderr:\n${stderr}`));
+      if (!result) return fail(new Error(`MCP server exited before the handshake finished. stderr:\n${stderr}`));
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
-      if (code !== 0) reject(new Error(`MCP server exited with ${code}. stderr:\n${stderr}`));
+      resolvePromise(result);
     });
     child.stdout.on('data', (d) => {
       stdout += d;
       let nl;
-      while ((nl = stdout.indexOf('\n')) !== -1) {
-        const msg = JSON.parse(stdout.slice(0, nl));
+      while (!settled && (nl = stdout.indexOf('\n')) !== -1) {
+        const line = stdout.slice(0, nl);
         stdout = stdout.slice(nl + 1);
+        let msg;
+        try {
+          msg = JSON.parse(line);
+        } catch (err) {
+          return fail(new Error(`MCP server wrote a non-JSON line to stdout, which is reserved for the protocol: ${line.slice(0, 200)}`, { cause: err }));
+        }
         if (msg.error) {
-          clearTimeout(timer);
-          child.kill();
-          reject(new Error(`MCP error: ${JSON.stringify(msg.error)}`));
+          return fail(new Error(`MCP error: ${JSON.stringify(msg.error)}`));
         } else if (msg.id === 1) {
           serverVersion = msg.result.serverInfo.version;
           send({ method: 'notifications/initialized' });
@@ -165,13 +177,12 @@ function mcpHandshake(serverPath) {
           tools = msg.result.tools.map((t) => t.name);
           send({ id: 3, method: 'tools/call', params: { name: 'list_statuses', arguments: {} } });
         } else if (msg.id === 3) {
-          child.stdin.end(); // the server exits once its client goes away
           const text = msg.result.content?.[0]?.text ?? '';
           if (msg.result.isError !== true || !text) {
-            reject(new Error(`list_statuses against a closed port should fail as a tool error, got ${JSON.stringify(msg.result)}`));
-          } else {
-            resolvePromise({ serverVersion, tools, callError: text });
+            return fail(new Error(`list_statuses against a closed port should fail as a tool error, got ${JSON.stringify(msg.result)}`));
           }
+          result = { serverVersion, tools, callError: text };
+          child.stdin.end(); // the server exits once its client goes away
         }
       }
     });
@@ -210,7 +221,12 @@ async function smokeTest(tarball) {
     console.log(`smoke: tools/call list_statuses -> tool error as expected: ${bundled.callError.split('\n')[0].slice(0, 120)}`);
     return bundled.tools.length;
   } finally {
-    rmSync(prefix, { recursive: true, force: true });
+    try {
+      rmSync(prefix, { recursive: true, force: true, maxRetries: 3 });
+    } catch (err) {
+      // Reported, but never in place of the smoke test's own error: a leftover temp dir is not a release defect.
+      console.warn(`pack-release: could not remove ${prefix}: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 }
 
@@ -224,7 +240,10 @@ async function main() {
   console.log(`${relative(root, tarball)}: ${(size / 1024).toFixed(0)} KiB, ${fileCount} files; smoke test passed (${toolCount} MCP tools)`);
 }
 
-main().catch((err) => {
-  console.error(`pack-release: ${err instanceof Error ? err.message : String(err)}`);
-  process.exit(1);
-});
+// Run when executed (`node scripts/pack-release.mjs`), not when imported to exercise a part.
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((err) => {
+    console.error(`pack-release: ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  });
+}

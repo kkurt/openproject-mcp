@@ -1,0 +1,84 @@
+# Publishes the self-contained openproject-agent-<version>.tgz to npm and as a GitHub
+# release whenever a vX.Y.Z tag is pushed (see "Releasing" in README.md).
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write # create the release and upload its asset
+  id-token: write # npm trusted publishing (OIDC): no npm token is stored anywhere
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # full history and tags, for the release notes
+          persist-credentials: false # only the gh step needs the token, via GH_TOKEN
+
+      - uses: pnpm/action-setup@v6 # pnpm version comes from packageManager
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Tag must match the package.json version
+        run: |
+          expected="v$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "$expected" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json ($expected). Bump with npm version, then push the tag it creates."
+            exit 1
+          fi
+
+      - run: pnpm build
+      - run: pnpm test
+      - run: pnpm lint
+      - run: pnpm release:pack # bundles, packs and smoke-tests the tarball
+
+      # npm first: this step is idempotent, so a failed GitHub release step can be re-run.
+      - name: Publish to npm
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          # Fails the step if the registry cannot be read; a single version comes back unwrapped.
+          published="$(npm view openproject-agent versions --json)"
+          if node -e 'process.exit([].concat(JSON.parse(process.argv[1])).includes(process.argv[2]) ? 0 : 1)' "$published" "$version"; then
+            echo "openproject-agent@$version is already on npm; not publishing it again."
+          else
+            npm publish "release/openproject-agent-$version.tgz"
+          fi
+
+      - name: Release notes
+        run: |
+          # The first release has no earlier v* tag; its notes then cover the whole history.
+          # A git failure here fails the step (bash -e) instead of silently widening the notes.
+          earlier="$(git tag --list 'v*' --merged "$GITHUB_REF_NAME^")"
+          prev=''
+          if [ -n "$earlier" ]; then prev="$(git describe --tags --abbrev=0 --match 'v*' "$GITHUB_REF_NAME^")"; fi
+          {
+            echo '## Install'
+            echo
+            echo '```bash'
+            echo "npm install -g openproject-agent@${GITHUB_REF_NAME#v}"
+            echo '# or, without the npm registry, from the asset below:'
+            echo "npm install -g https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/openproject-agent-${GITHUB_REF_NAME#v}.tgz"
+            echo '```'
+            echo
+            echo "## Changes${prev:+ since $prev}"
+            echo
+            git log --no-merges --pretty='- %s (%h)' "${prev:+$prev..}$GITHUB_REF_NAME"
+          } > release-notes.md
+          cat release-notes.md
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" release/openproject-agent-*.tgz
+          --title "$GITHUB_REF_NAME" --notes-file release-notes.md --verify-tag

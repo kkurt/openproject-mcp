@@ -45,7 +45,7 @@ async function bundle() {
     bundle: true,
     platform: 'node',
     format: 'esm',
-    target: 'node20',
+    target: 'node22',
     // Shared code goes to chunks next to the entries: env.ts and prompt.ts locate the
     // package root as "<this file's dir>/..", so nothing may live in a subfolder of dist.
     splitting: true,

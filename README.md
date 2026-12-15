@@ -21,7 +21,7 @@ the agent's environment. These are guardrails, not a sandbox: read the
 
 ## Prerequisites
 
-- **Node.js 20+** (developed on 24)
+- **Node.js 22.13+** (developed on 24)
 - **pnpm** (`npm i -g pnpm`) — only to build from source
 - **Claude Code CLI** (`claude`) available on your `PATH` — the orchestrator shells out to it.
 - An **OpenProject** instance and an **API key**.

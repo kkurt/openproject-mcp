@@ -1,12 +1,13 @@
 /** Assembles the OpenProject MCP server (stdio transport wired separately in bin.ts). */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { VERSION } from '@openproject-agent/core';
 import { registerBoardTools } from './tools/boards.js';
 import { registerReadTools } from './tools/read.js';
 import { registerWriteTools } from './tools/write.js';
 import type { ToolContext } from './tools/context.js';
 
 export const SERVER_NAME = 'openproject-mcp';
-export const SERVER_VERSION = '0.1.0';
+export const SERVER_VERSION = VERSION;
 
 /**
  * Exit once the MCP client goes away (its end of stdin closes). The SDK's stdio

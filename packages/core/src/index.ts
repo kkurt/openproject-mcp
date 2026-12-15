@@ -5,3 +5,4 @@ export * from './http.js';
 export * from './map.js';
 export * from './client.js';
 export type * from './types.js';
+export { VERSION } from './version.js';

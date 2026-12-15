@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Command } from 'commander';
 import dotenv from 'dotenv';
-import { OpenProjectClient } from '@openproject-agent/core';
+import { OpenProjectClient, VERSION } from '@openproject-agent/core';
 import { loadConfig, maskSecret, type AppConfig } from './config.js';
 import { createLogger, type Logger } from './logger.js';
 import { buildMcpConfig, resolveMcpServerBin } from './mcp-config.js';
@@ -143,7 +143,10 @@ function printSummary(s: RunSummary): void {
 }
 
 const program = new Command();
-program.name('openproject-agent').description('Run headless Claude Code against OpenProject work packages.');
+program
+  .name('openproject-agent')
+  .description('Run headless Claude Code against OpenProject work packages.')
+  .version(VERSION);
 
 program
   .command('run')

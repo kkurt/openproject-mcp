@@ -2,6 +2,7 @@
 /**
  * Executable entry.
  *   default      — serve MCP over stdio (env built from process.env + .env fallback)
+ *   --version    — print the version and exit
  *   --doctor     — standalone self-test (env + live API round-trip), never speaks MCP
  */
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -9,9 +10,14 @@ import { OpenProjectClient } from '@openproject-agent/core';
 import { loadConfigFromEnv } from './config.js';
 import { runDoctor } from './doctor.js';
 import { applyEnvFallback } from './env.js';
-import { createServer, exitWhenStdinCloses } from './server.js';
+import { createServer, exitWhenStdinCloses, SERVER_VERSION } from './server.js';
 
 async function main(): Promise<void> {
+  if (process.argv.includes('--version')) {
+    console.log(SERVER_VERSION);
+    return;
+  }
+
   if (process.argv.includes('--doctor') || process.argv.includes('doctor')) {
     const code = await runDoctor({ log: (l) => console.log(l), env: process.env });
     // Let undici sockets tear down before exiting (avoids a libuv assert on Windows),

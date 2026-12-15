@@ -1,5 +1,6 @@
 /** Prompt rendering: fill templates/work-package.md with work-package context. */
 import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { WorkPackageDetailDTO } from '@openproject-agent/core';
@@ -20,6 +21,23 @@ export function resolveTemplatePath(
   if (explicit) return resolve(cwd, explicit);
   const local = resolve(cwd, DEFAULT_TEMPLATE);
   return existsSync(local) || !existsSync(bundledPath) ? local : bundledPath;
+}
+
+/** Read the prompt template picked by {@link resolveTemplatePath}. */
+export async function loadTemplate(
+  explicit: string | undefined,
+  cwd?: string,
+  bundledPath?: string,
+): Promise<string> {
+  const p = resolveTemplatePath(explicit, cwd, bundledPath);
+  try {
+    return await readFile(p, 'utf8');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+      throw new Error(`Prompt template not found at ${p}. Create ${DEFAULT_TEMPLATE} or pass --template.`, { cause: err });
+    }
+    throw new Error(`Cannot read prompt template at ${p}: ${(err as Error).message}`, { cause: err });
+  }
 }
 
 const BUG_GUIDANCE =

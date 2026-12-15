@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** openproject-agent CLI: run | list | status | reset. */
 import { createWriteStream } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -12,7 +12,7 @@ import { loadConfig, maskSecret, type AppConfig } from './config.js';
 import { createLogger, type Logger } from './logger.js';
 import { buildMcpConfig, resolveMcpServerBin } from './mcp-config.js';
 import { runOrchestrator, type ConfirmDecision, type RunAgent, type RunSummary } from './orchestrator.js';
-import { DEFAULT_TEMPLATE, resolveTemplatePath } from './prompt.js';
+import { loadTemplate } from './prompt.js';
 import { buildQueue } from './queue.js';
 import { agentEnv, runClaude } from './runner.js';
 import { StateStore } from './state.js';
@@ -62,15 +62,6 @@ async function bootstrap(opts: CommonOpts & { write?: boolean }): Promise<Bootst
   const state = new StateStore(path.resolve(STATE_DIR));
   await state.load();
   return { config, client, state, logger };
-}
-
-async function loadTemplate(templatePath: string | undefined): Promise<string> {
-  const p = resolveTemplatePath(templatePath);
-  try {
-    return await readFile(p, 'utf8');
-  } catch {
-    throw new Error(`Prompt template not found at ${p}. Create ${DEFAULT_TEMPLATE} or pass --template.`);
-  }
 }
 
 /** Default agent runner: writes a temp --mcp-config, streams to a jsonl log, cleans up. */

@@ -6,6 +6,7 @@ import type { WorkPackageDetailDTO } from '@openproject-agent/core';
 import {
   buildPromptVariables,
   fenceUntrusted,
+  loadTemplate,
   renderTemplate,
   renderWorkPackagePrompt,
   resolveTemplatePath,
@@ -150,5 +151,34 @@ describe('resolveTemplatePath', () => {
 
   it('returns the cwd path when neither exists, so the not-found error names it', () => {
     expect(resolveTemplatePath(undefined, dir, bundled)).toBe(cwdTemplate());
+  });
+});
+
+describe('loadTemplate', () => {
+  let dir: string;
+  beforeEach(async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), 'op-load-'));
+  });
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('reads the resolved template', async () => {
+    await writeFile(path.join(dir, 'my.md'), 'hello {{id}}');
+    await expect(loadTemplate('my.md', dir)).resolves.toBe('hello {{id}}');
+  });
+
+  it('says not found, naming the file to create, when the template is missing', async () => {
+    await expect(loadTemplate(undefined, dir, path.join(dir, 'none.md'))).rejects.toThrow(
+      `Prompt template not found at ${path.join(dir, 'templates', 'work-package.md')}. Create templates/work-package.md or pass --template.`,
+    );
+  });
+
+  it('reports other read errors as they are, not as not found', async () => {
+    await mkdir(path.join(dir, 'a-directory.md'));
+    const err = await loadTemplate('a-directory.md', dir).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toMatch(/^Cannot read prompt template at .*a-directory\.md: EISDIR/);
+    expect((err as Error).cause).toMatchObject({ code: 'EISDIR' });
   });
 });

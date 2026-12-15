@@ -1,10 +1,11 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   applyEnvFallback,
   DEFAULT_PROTECTED_TRANSITIONS,
+  envFileCandidates,
   loadConfigFromEnv,
   maskValue,
   parseEnvFile,
@@ -68,6 +69,36 @@ describe('applyEnvFallback', () => {
     const res = applyEnvFallback(env);
     expect(env.OPENPROJECT_PROTECTED_TRANSITIONS).toBe('');
     expect(res.appliedKeys.sort()).toEqual(['OPENPROJECT_PROTECTED_TRANSITIONS', 'OPENPROJECT_URL']);
+  });
+});
+
+describe('envFileCandidates', () => {
+  let dir: string;
+  beforeEach(async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), 'op-cand-'));
+  });
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('includes the repo-root .env inside the monorepo layout', async () => {
+    await writeFile(path.join(dir, 'pnpm-workspace.yaml'), "packages:\n  - 'packages/*'\n");
+    const moduleDir = path.join(dir, 'packages', 'mcp', 'dist');
+    await mkdir(moduleDir, { recursive: true });
+    expect(envFileCandidates({}, moduleDir)).toEqual([
+      path.resolve(process.cwd(), '.env'),
+      path.join(dir, 'packages', 'mcp', '.env'),
+      path.join(dir, '.env'),
+    ]);
+  });
+
+  it('omits the repo-root .env in an installed layout', async () => {
+    const moduleDir = path.join(dir, 'node_modules', 'openproject-agent', 'dist');
+    await mkdir(moduleDir, { recursive: true });
+    expect(envFileCandidates({}, moduleDir)).toEqual([
+      path.resolve(process.cwd(), '.env'),
+      path.join(dir, 'node_modules', 'openproject-agent', '.env'),
+    ]);
   });
 });
 

@@ -7,7 +7,8 @@
  * work, and means agents never need to read the .env themselves.
  *
  * Search order (first hit wins): $OPENPROJECT_ENV_FILE, ./.env (cwd),
- * <package root>/.env, <repo root>/.env. Existing env vars are NEVER overridden.
+ * <package root>/.env, <repo root>/.env (only when running from the monorepo
+ * checkout). Existing env vars are NEVER overridden.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -34,14 +35,21 @@ export function parseEnvFile(content: string): Record<string, string> {
   return out;
 }
 
-/** Candidate .env locations for this binary, most specific first. */
-export function envFileCandidates(env: NodeJS.ProcessEnv = process.env): string[] {
-  const here = dirname(fileURLToPath(import.meta.url)); // <pkg>/dist (built) or <pkg>/src (tests)
-  const pkgRoot = resolve(here, '..');
-  const repoRoot = resolve(pkgRoot, '..', '..');
+/**
+ * Candidate .env locations for this binary, most specific first.
+ * `moduleDir` is <pkg>/dist (built or release bundle) or <pkg>/src (tests).
+ */
+export function envFileCandidates(
+  env: NodeJS.ProcessEnv = process.env,
+  moduleDir: string = dirname(fileURLToPath(import.meta.url)),
+): string[] {
+  const pkgRoot = resolve(moduleDir, '..');
   const candidates: string[] = [];
   if (env.OPENPROJECT_ENV_FILE) candidates.push(resolve(env.OPENPROJECT_ENV_FILE));
-  candidates.push(resolve(process.cwd(), '.env'), join(pkgRoot, '.env'), join(repoRoot, '.env'));
+  candidates.push(resolve(process.cwd(), '.env'), join(pkgRoot, '.env'));
+  // A release install has no repo root; two levels up would be e.g. the global npm prefix.
+  const repoRoot = resolve(pkgRoot, '..', '..');
+  if (existsSync(join(repoRoot, 'pnpm-workspace.yaml'))) candidates.push(join(repoRoot, '.env'));
   return [...new Set(candidates)];
 }
 

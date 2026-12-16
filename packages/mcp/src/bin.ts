@@ -27,7 +27,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  // Fill missing OPENPROJECT_* vars from a .env file (cwd -> package -> repo root).
+  // Fill missing OPENPROJECT_* vars from a .env file ($OPENPROJECT_ENV_FILE -> package -> repo root; never the cwd).
   const fallback = applyEnvFallback(process.env);
   if (fallback.loadedFrom) {
     console.error(`[openproject-mcp] filled ${fallback.appliedKeys.join(', ')} from ${fallback.loadedFrom}`);

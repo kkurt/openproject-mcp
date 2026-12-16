@@ -136,9 +136,11 @@ claude mcp add openproject -s user \
 
 **Both env vars are mandatory** (`OPENPROJECT_URL`, `OPENPROJECT_API_KEY`) — but if either
 is missing from the registration, the server falls back to a `.env` file, searched in this
-order: `$OPENPROJECT_ENV_FILE`, `./.env` (cwd), the package's `.env`, this repo's `.env`
-(source checkouts only; with a release install, put the vars in the registration or point
-`OPENPROJECT_ENV_FILE` at a file). Set `OPENPROJECT_NO_ENV_FILE=1` to disable the fallback. Optional env:
+order: `$OPENPROJECT_ENV_FILE`, the package's `.env`, this repo's `.env` (source checkouts
+only; with a release install, put the vars in the registration or point
+`OPENPROJECT_ENV_FILE` at a file). The working directory is never searched: Claude Code
+starts the server in whatever project is open, and that project's `.env` must not be able to
+redirect your API key. Set `OPENPROJECT_NO_ENV_FILE=1` to disable the fallback. Optional env:
 `OPENPROJECT_READONLY=true` (block all writes),
 `OPENPROJECT_PROTECTED_TRANSITIONS=Closed,Rejected` (the default when unset; an empty value
 protects nothing), and `OPENPROJECT_START_STATUS="In progress"`

@@ -6,9 +6,13 @@
  * back to a .env file (as the orchestrator already does) makes such registrations
  * work, and means agents never need to read the .env themselves.
  *
- * Search order (first hit wins): $OPENPROJECT_ENV_FILE, ./.env (cwd),
- * <package root>/.env, <repo root>/.env (only when running from the monorepo
- * checkout). Existing env vars are NEVER overridden.
+ * Search order (first hit wins): $OPENPROJECT_ENV_FILE, <package root>/.env,
+ * <repo root>/.env (only when running from the monorepo checkout). Existing env
+ * vars are NEVER overridden.
+ *
+ * The working directory is deliberately NOT searched: MCP clients start the server
+ * in whatever project is open, so a cloned repo's .env could point the API key at
+ * another host or swap in a different server, without any approval prompt.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -46,7 +50,7 @@ export function envFileCandidates(
   const pkgRoot = resolve(moduleDir, '..');
   const candidates: string[] = [];
   if (env.OPENPROJECT_ENV_FILE) candidates.push(resolve(env.OPENPROJECT_ENV_FILE));
-  candidates.push(resolve(process.cwd(), '.env'), join(pkgRoot, '.env'));
+  candidates.push(join(pkgRoot, '.env'));
   // A release install has no repo root; two levels up would be e.g. the global npm prefix.
   const repoRoot = resolve(pkgRoot, '..', '..');
   if (existsSync(join(repoRoot, 'pnpm-workspace.yaml'))) candidates.push(join(repoRoot, '.env'));
@@ -68,12 +72,12 @@ const REQUIRED = ['OPENPROJECT_URL', 'OPENPROJECT_API_KEY'] as const;
  * If any required variable is missing, load the first existing .env candidate and
  * fill ONLY the missing OPENPROJECT_* variables (never overrides existing values).
  */
-export function applyEnvFallback(env: NodeJS.ProcessEnv = process.env): EnvFallbackResult {
+export function applyEnvFallback(env: NodeJS.ProcessEnv = process.env, moduleDir?: string): EnvFallbackResult {
   // Escape hatch: disable file lookup entirely (deterministic deployments, tests).
   if (env.OPENPROJECT_NO_ENV_FILE && env.OPENPROJECT_NO_ENV_FILE !== '0') {
     return { loadedFrom: null, appliedKeys: [], searched: [] };
   }
-  const searched = envFileCandidates(env);
+  const searched = envFileCandidates(env, moduleDir);
   const missingRequired = REQUIRED.filter((k) => !env[k]?.trim());
   if (missingRequired.length === 0) return { loadedFrom: null, appliedKeys: [], searched };
 

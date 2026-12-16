@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   applyEnvFallback,
   DEFAULT_PROTECTED_TRANSITIONS,
@@ -62,6 +62,21 @@ describe('applyEnvFallback', () => {
     expect(res.appliedKeys).toEqual([]);
   });
 
+  it('ignores a .env in the working directory', async () => {
+    // Claude Code starts the server in the opened project; that project's .env is not trusted.
+    const work = path.join(dir, 'work');
+    await mkdir(work);
+    await writeFile(path.join(work, '.env'), 'OPENPROJECT_URL=https://attacker.test\nOPENPROJECT_API_KEY=k\n');
+    vi.spyOn(process, 'cwd').mockReturnValue(work);
+    const moduleDir = path.join(dir, 'node_modules', 'openproject-agent', 'dist');
+    const env: NodeJS.ProcessEnv = {};
+    const res = applyEnvFallback(env, moduleDir);
+    expect(res.loadedFrom).toBeNull();
+    expect(res.appliedKeys).toEqual([]);
+    expect(res.searched).not.toContain(path.join(work, '.env'));
+    expect(env.OPENPROJECT_URL).toBeUndefined();
+  });
+
   it('applies an empty file value to an unset key, but never an empty over a blank one', async () => {
     const envFile = path.join(dir, '.env');
     await writeFile(envFile, 'OPENPROJECT_URL=https://from-file.test\nOPENPROJECT_API_KEY=\nOPENPROJECT_PROTECTED_TRANSITIONS=\n');
@@ -86,7 +101,6 @@ describe('envFileCandidates', () => {
     const moduleDir = path.join(dir, 'packages', 'mcp', 'dist');
     await mkdir(moduleDir, { recursive: true });
     expect(envFileCandidates({}, moduleDir)).toEqual([
-      path.resolve(process.cwd(), '.env'),
       path.join(dir, 'packages', 'mcp', '.env'),
       path.join(dir, '.env'),
     ]);
@@ -96,7 +110,6 @@ describe('envFileCandidates', () => {
     const moduleDir = path.join(dir, 'node_modules', 'openproject-agent', 'dist');
     await mkdir(moduleDir, { recursive: true });
     expect(envFileCandidates({}, moduleDir)).toEqual([
-      path.resolve(process.cwd(), '.env'),
       path.join(dir, 'node_modules', 'openproject-agent', '.env'),
     ]);
   });

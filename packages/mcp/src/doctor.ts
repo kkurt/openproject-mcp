@@ -25,7 +25,15 @@ export async function runDoctor(io: DoctorIO): Promise<number> {
   log('======================');
 
   // 1. env + .env fallback
-  const fallback: EnvFallbackResult = applyEnvFallback(env);
+  let fallback: EnvFallbackResult;
+  try {
+    fallback = applyEnvFallback(env);
+  } catch (err) {
+    log('');
+    log(`✗ .env lookup failed: ${(err as Error).message}`);
+    log(hint('point OPENPROJECT_ENV_FILE at an absolute path of a readable .env file (or unset it), and fix or remove any .env file named above.'));
+    return 1;
+  }
   log('');
   log('.env search order:');
   for (const p of fallback.searched) log(`  - ${p}${fallback.loadedFrom === p ? '   <-- loaded' : ''}`);

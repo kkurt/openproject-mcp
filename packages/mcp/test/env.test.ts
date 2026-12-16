@@ -77,6 +77,51 @@ describe('applyEnvFallback', () => {
     expect(env.OPENPROJECT_URL).toBeUndefined();
   });
 
+  it('rejects a relative OPENPROJECT_ENV_FILE, even when URL and key are set', () => {
+    // A relative path resolves against the cwd: the same hole as reading ./.env.
+    const base = { OPENPROJECT_URL: 'https://x', OPENPROJECT_API_KEY: 'k' };
+    for (const file of ['relative.env', './x.env']) {
+      expect(() => applyEnvFallback({ OPENPROJECT_ENV_FILE: file })).toThrow(
+        `OPENPROJECT_ENV_FILE must be an absolute path (got "${file}")`,
+      );
+      expect(() => applyEnvFallback({ ...base, OPENPROJECT_ENV_FILE: file })).toThrow('must be an absolute path');
+    }
+    // The escape hatch still disables everything.
+    expect(applyEnvFallback({ OPENPROJECT_NO_ENV_FILE: '1', OPENPROJECT_ENV_FILE: 'relative.env' }).loadedFrom).toBeNull();
+  });
+
+  it('fails when OPENPROJECT_ENV_FILE does not exist', () => {
+    const missing = path.join(dir, 'missing.env');
+    expect(() => applyEnvFallback({ OPENPROJECT_ENV_FILE: missing })).toThrow(
+      `OPENPROJECT_ENV_FILE points to a missing file: ${missing}`,
+    );
+    // Forward slashes are absolute too (Windows registrations often use them).
+    expect(() => applyEnvFallback({ OPENPROJECT_ENV_FILE: missing.replaceAll('\\', '/') })).toThrow('points to a missing file');
+  });
+
+  it('does not read OPENPROJECT_ENV_FILE when URL and key are set', () => {
+    const env: NodeJS.ProcessEnv = {
+      OPENPROJECT_ENV_FILE: path.join(dir, 'missing.env'),
+      OPENPROJECT_URL: 'https://x',
+      OPENPROJECT_API_KEY: 'k',
+    };
+    expect(applyEnvFallback(env).loadedFrom).toBeNull();
+  });
+
+  it('fails when a .env candidate cannot be read', async () => {
+    const pkgRoot = path.join(dir, 'node_modules', 'openproject-agent');
+    await mkdir(path.join(pkgRoot, 'dist'), { recursive: true });
+    await mkdir(path.join(pkgRoot, '.env')); // a directory: exists, but readFileSync fails (EISDIR)
+    let error: unknown;
+    try {
+      applyEnvFallback({}, path.join(pkgRoot, 'dist'));
+    } catch (err) {
+      error = err;
+    }
+    expect((error as Error).message).toContain(`Cannot read .env file ${path.join(pkgRoot, '.env')}`);
+    expect(((error as Error).cause as NodeJS.ErrnoException).code).toBe('EISDIR');
+  });
+
   it('applies an empty file value to an unset key, but never an empty over a blank one', async () => {
     const envFile = path.join(dir, '.env');
     await writeFile(envFile, 'OPENPROJECT_URL=https://from-file.test\nOPENPROJECT_API_KEY=\nOPENPROJECT_PROTECTED_TRANSITIONS=\n');

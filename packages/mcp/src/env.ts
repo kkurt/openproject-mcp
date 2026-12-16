@@ -15,7 +15,7 @@
  * another host or swap in a different server, without any approval prompt.
  */
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** Parse simple KEY=VALUE lines; ignores comments/blank lines; strips matching quotes. */
@@ -42,6 +42,7 @@ export function parseEnvFile(content: string): Record<string, string> {
 /**
  * Candidate .env locations for this binary, most specific first.
  * `moduleDir` is <pkg>/dist (built or release bundle) or <pkg>/src (tests).
+ * Throws when OPENPROJECT_ENV_FILE is not an absolute path.
  */
 export function envFileCandidates(
   env: NodeJS.ProcessEnv = process.env,
@@ -49,7 +50,12 @@ export function envFileCandidates(
 ): string[] {
   const pkgRoot = resolve(moduleDir, '..');
   const candidates: string[] = [];
-  if (env.OPENPROJECT_ENV_FILE) candidates.push(resolve(env.OPENPROJECT_ENV_FILE));
+  const explicit = env.OPENPROJECT_ENV_FILE;
+  if (explicit) {
+    // A relative path would resolve against the cwd: the open project (see the header).
+    if (!isAbsolute(explicit)) throw new Error(`OPENPROJECT_ENV_FILE must be an absolute path (got "${explicit}")`);
+    candidates.push(resolve(explicit));
+  }
   candidates.push(join(pkgRoot, '.env'));
   // A release install has no repo root; two levels up would be e.g. the global npm prefix.
   const repoRoot = resolve(pkgRoot, '..', '..');
@@ -69,8 +75,27 @@ export interface EnvFallbackResult {
 const REQUIRED = ['OPENPROJECT_URL', 'OPENPROJECT_API_KEY'] as const;
 
 /**
+ * Read one candidate. A missing implicit candidate returns null; a missing
+ * OPENPROJECT_ENV_FILE or any other read failure throws, so a broken setup never
+ * silently falls through to a different file.
+ */
+function readCandidate(path: string, explicit: boolean): string | null {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+      if (!explicit) return null;
+      throw new Error(`OPENPROJECT_ENV_FILE points to a missing file: ${path}`, { cause: err });
+    }
+    throw new Error(`Cannot read .env file ${path}: ${(err as Error).message}`, { cause: err });
+  }
+}
+
+/**
  * If any required variable is missing, load the first existing .env candidate and
  * fill ONLY the missing OPENPROJECT_* variables (never overrides existing values).
+ * Throws when OPENPROJECT_ENV_FILE is relative, or (when a file is needed) missing,
+ * or when a candidate exists but cannot be read.
  */
 export function applyEnvFallback(env: NodeJS.ProcessEnv = process.env, moduleDir?: string): EnvFallbackResult {
   // Escape hatch: disable file lookup entirely (deterministic deployments, tests).
@@ -81,14 +106,11 @@ export function applyEnvFallback(env: NodeJS.ProcessEnv = process.env, moduleDir
   const missingRequired = REQUIRED.filter((k) => !env[k]?.trim());
   if (missingRequired.length === 0) return { loadedFrom: null, appliedKeys: [], searched };
 
+  const explicitFile = env.OPENPROJECT_ENV_FILE ? searched[0] : undefined;
   for (const candidate of searched) {
-    if (!existsSync(candidate)) continue;
-    let parsed: Record<string, string>;
-    try {
-      parsed = parseEnvFile(readFileSync(candidate, 'utf8'));
-    } catch {
-      continue;
-    }
+    const content = readCandidate(candidate, candidate === explicitFile);
+    if (content === null) continue;
+    const parsed = parseEnvFile(content);
     const appliedKeys: string[] = [];
     for (const [key, value] of Object.entries(parsed)) {
       // An empty file value still fills an unset key (OPENPROJECT_PROTECTED_TRANSITIONS= protects nothing).

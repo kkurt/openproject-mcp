@@ -33,6 +33,16 @@ describe('runDoctor', () => {
     expect(out).toContain('.env search order:');
   });
 
+  it('reports a bad OPENPROJECT_ENV_FILE as a failed check', async () => {
+    const { io, lines, client } = harness({ OPENPROJECT_ENV_FILE: 'relative.env' });
+    const code = await runDoctor(io);
+    expect(code).toBe(1);
+    const out = lines.join('\n');
+    expect(out).toContain('✗ .env lookup failed: OPENPROJECT_ENV_FILE must be an absolute path');
+    expect(out).toContain('➜ Fix:');
+    expect(client.getCurrentUser).not.toHaveBeenCalled();
+  });
+
   it('passes when auth and project listing succeed, masking the key', async () => {
     const { io, lines } = harness({ OPENPROJECT_URL: 'https://op.test', OPENPROJECT_API_KEY: 'opapSECRETSECRET' });
     const code = await runDoctor(io);

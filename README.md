@@ -44,16 +44,26 @@ npm install -g --allow-remote=root https://github.com/kkurt/openproject-mcp/rele
 ```
 
 Either way, that puts two commands on your `PATH`: `openproject-mcp` (the MCP server) and
-`openproject-agent` (the orchestrator). Register the server with the installed command:
+`openproject-agent` (the orchestrator). Register the server with the installed command
+(macOS/Linux):
 
 ```bash
 claude mcp add openproject -s user -e OPENPROJECT_URL=https://openproject.example.com -e OPENPROJECT_API_KEY=your-api-key -- openproject-mcp
 ```
 
+On Windows, register `node.exe` and the server script by their absolute paths instead
+([why](#use-the-mcp-server-with-claude-code)); `(Get-Command node).Source` and `npm root -g`
+print where they are:
+
+```powershell
+claude mcp add openproject -s user -e OPENPROJECT_URL=https://openproject.example.com -e OPENPROJECT_API_KEY=your-api-key -- "C:/Program Files/nodejs/node.exe" C:/Users/me/AppData/Roaming/npm/node_modules/openproject-agent/dist/openproject-mcp.js
+```
+
 - The rest of [Use the MCP server with Claude Code](#use-the-mcp-server-with-claude-code)
-  applies: wherever it says `node <path>/packages/mcp/dist/bin.js`, use `openproject-mcp`
-  (e.g. `openproject-mcp --doctor`). If a client cannot start the bare command, register
-  `node "<npm root -g>/openproject-agent/dist/openproject-mcp.js"` instead.
+  applies: wherever it says `<path>/packages/mcp/dist/bin.js`, use
+  `<npm root -g>/openproject-agent/dist/openproject-mcp.js`. In a terminal, and in
+  macOS/Linux registrations, the bare `openproject-mcp` works too (e.g.
+  `openproject-mcp --doctor`).
 - Run the orchestrator as `openproject-agent list`, `openproject-agent run ...` from a
   directory holding your `openproject-agent.config.json` and `.env`. Starting points ship in
   the package (`npm root -g` shows where): `examples/openproject-agent.config.json` and
@@ -118,8 +128,12 @@ pitfall described in Troubleshooting):
 **Windows (PowerShell — single line):**
 
 ```powershell
-claude mcp add openproject -s user -e OPENPROJECT_URL=https://openproject.example.com -e OPENPROJECT_API_KEY=your-api-key -- node C:/absolute/path/to/openproject-mcp/packages/mcp/dist/bin.js
+claude mcp add openproject -s user -e OPENPROJECT_URL=https://openproject.example.com -e OPENPROJECT_API_KEY=your-api-key -- "C:/Program Files/nodejs/node.exe" C:/absolute/path/to/openproject-mcp/packages/mcp/dist/bin.js
 ```
+
+Give `node.exe` by its absolute path (`(Get-Command node).Source` prints it), not a bare
+`node`: Claude Code starts the server in the open project's folder, and on Windows a bare
+command can resolve to a file in that folder instead of the program on your `PATH`.
 
 **macOS/Linux (bash):**
 
@@ -159,7 +173,7 @@ also be approved via `enabledMcpjsonServers` in that repo's `.claude/settings.lo
 {
   "mcpServers": {
     "openproject": {
-      "command": "node",
+      "command": "C:/Program Files/nodejs/node.exe",
       "args": ["C:/absolute/path/to/openproject-mcp/packages/mcp/dist/bin.js"],
       "env": {
         "OPENPROJECT_URL": "https://openproject.example.com",

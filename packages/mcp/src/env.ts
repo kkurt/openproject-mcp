@@ -6,7 +6,7 @@
  * back to a .env file (as the orchestrator already does) makes such registrations
  * work, and means agents never need to read the .env themselves.
  *
- * Search order (first hit wins): $OPENPROJECT_ENV_FILE, <package root>/.env,
+ * Search order (the first file that fills a missing var wins): $OPENPROJECT_ENV_FILE, <package root>/.env,
  * <repo root>/.env (only when running from the monorepo checkout). Existing env
  * vars are NEVER overridden.
  *
@@ -15,7 +15,7 @@
  * another host or swap in a different server, without any approval prompt.
  */
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** Parse simple KEY=VALUE lines; ignores comments/blank lines; strips matching quotes. */
@@ -39,6 +39,12 @@ export function parseEnvFile(content: string): Record<string, string> {
   return out;
 }
 
+/** Absolute and, on Windows, rooted at a drive or UNC share: "\x" or "/x" takes the cwd's drive. */
+function isAnchoredPath(p: string): boolean {
+  if (process.platform !== 'win32') return isAbsolute(p);
+  return win32.isAbsolute(p) && win32.parse(p).root.length > 1;
+}
+
 /**
  * Candidate .env locations for this binary, most specific first.
  * `moduleDir` is <pkg>/dist (built or release bundle) or <pkg>/src (tests).
@@ -53,7 +59,10 @@ export function envFileCandidates(
   const explicit = env.OPENPROJECT_ENV_FILE;
   if (explicit) {
     // A relative path would resolve against the cwd: the open project (see the header).
-    if (!isAbsolute(explicit)) throw new Error(`OPENPROJECT_ENV_FILE must be an absolute path (got "${explicit}")`);
+    if (!isAnchoredPath(explicit)) {
+      const how = process.platform === 'win32' ? ' with a drive letter or UNC share' : '';
+      throw new Error(`OPENPROJECT_ENV_FILE must be an absolute path${how} (got "${explicit}")`);
+    }
     candidates.push(resolve(explicit));
   }
   candidates.push(join(pkgRoot, '.env'));

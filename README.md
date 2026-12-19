@@ -140,7 +140,8 @@ order: `$OPENPROJECT_ENV_FILE`, the package's `.env`, this repo's `.env` (source
 only; with a release install, put the vars in the registration or point
 `OPENPROJECT_ENV_FILE` at a file). The working directory is never searched: Claude Code
 starts the server in whatever project is open, and that project's `.env` must not be able to
-redirect your API key. `OPENPROJECT_ENV_FILE` must be an absolute path; a missing
+redirect your API key. `OPENPROJECT_ENV_FILE` must be an absolute path (on Windows with the
+drive letter, e.g. `C:/Users/me/openproject.env`); a missing
 `OPENPROJECT_ENV_FILE`, or a `.env` that exists but cannot be read, stops the server with an
 error instead of falling through to the next file. Set `OPENPROJECT_NO_ENV_FILE=1` to disable
 the fallback. Optional env:

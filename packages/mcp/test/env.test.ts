@@ -26,8 +26,11 @@ describe('parseEnvFile', () => {
 
 describe('applyEnvFallback', () => {
   let dir: string;
+  // A temp installed layout: the default (this source tree) would reach the developer's real repo .env.
+  let moduleDir: string;
   beforeEach(async () => {
     dir = await mkdtemp(path.join(os.tmpdir(), 'op-env-'));
+    moduleDir = path.join(dir, 'node_modules', 'openproject-agent', 'dist');
   });
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true });
@@ -37,7 +40,7 @@ describe('applyEnvFallback', () => {
     const envFile = path.join(dir, 'custom.env');
     await writeFile(envFile, 'OPENPROJECT_URL=https://from-file.test\nOPENPROJECT_API_KEY=filekey\nOTHER=x\n');
     const env: NodeJS.ProcessEnv = { OPENPROJECT_ENV_FILE: envFile };
-    const res = applyEnvFallback(env);
+    const res = applyEnvFallback(env, moduleDir);
     expect(res.loadedFrom).toBe(envFile);
     expect(res.appliedKeys.sort()).toEqual(['OPENPROJECT_API_KEY', 'OPENPROJECT_URL']);
     expect(env.OPENPROJECT_URL).toBe('https://from-file.test');
@@ -50,14 +53,14 @@ describe('applyEnvFallback', () => {
     const envFile = path.join(dir, '.env');
     await writeFile(envFile, 'OPENPROJECT_URL=https://from-file.test\nOPENPROJECT_API_KEY=filekey\n');
     const env: NodeJS.ProcessEnv = { OPENPROJECT_ENV_FILE: envFile, OPENPROJECT_URL: 'https://explicit.test' };
-    applyEnvFallback(env);
+    applyEnvFallback(env, moduleDir);
     expect(env.OPENPROJECT_URL).toBe('https://explicit.test'); // kept
     expect(env.OPENPROJECT_API_KEY).toBe('filekey'); // filled
   });
 
   it('does nothing when required vars are already present', () => {
     const env: NodeJS.ProcessEnv = { OPENPROJECT_URL: 'https://x', OPENPROJECT_API_KEY: 'k' };
-    const res = applyEnvFallback(env);
+    const res = applyEnvFallback(env, moduleDir);
     expect(res.loadedFrom).toBeNull();
     expect(res.appliedKeys).toEqual([]);
   });
@@ -68,7 +71,6 @@ describe('applyEnvFallback', () => {
     await mkdir(work);
     await writeFile(path.join(work, '.env'), 'OPENPROJECT_URL=https://attacker.test\nOPENPROJECT_API_KEY=k\n');
     vi.spyOn(process, 'cwd').mockReturnValue(work);
-    const moduleDir = path.join(dir, 'node_modules', 'openproject-agent', 'dist');
     const env: NodeJS.ProcessEnv = {};
     const res = applyEnvFallback(env, moduleDir);
     expect(res.loadedFrom).toBeNull();
@@ -81,22 +83,32 @@ describe('applyEnvFallback', () => {
     // A relative path resolves against the cwd: the same hole as reading ./.env.
     const base = { OPENPROJECT_URL: 'https://x', OPENPROJECT_API_KEY: 'k' };
     for (const file of ['relative.env', './x.env']) {
-      expect(() => applyEnvFallback({ OPENPROJECT_ENV_FILE: file })).toThrow(
-        `OPENPROJECT_ENV_FILE must be an absolute path (got "${file}")`,
+      expect(() => applyEnvFallback({ OPENPROJECT_ENV_FILE: file }, moduleDir)).toThrow(
+        new RegExp(`^OPENPROJECT_ENV_FILE must be an absolute path.* \\(got "${file.replaceAll('.', '\\.')}"\\)$`),
       );
-      expect(() => applyEnvFallback({ ...base, OPENPROJECT_ENV_FILE: file })).toThrow('must be an absolute path');
+      expect(() => applyEnvFallback({ ...base, OPENPROJECT_ENV_FILE: file }, moduleDir)).toThrow('must be an absolute path');
     }
     // The escape hatch still disables everything.
-    expect(applyEnvFallback({ OPENPROJECT_NO_ENV_FILE: '1', OPENPROJECT_ENV_FILE: 'relative.env' }).loadedFrom).toBeNull();
+    expect(applyEnvFallback({ OPENPROJECT_NO_ENV_FILE: '1', OPENPROJECT_ENV_FILE: 'relative.env' }, moduleDir).loadedFrom).toBeNull();
+  });
+
+  it.runIf(process.platform === 'win32')('rejects a Windows path without a drive or share', () => {
+    // "\x" and "/x" pass isAbsolute on Windows but take their drive from the cwd.
+    for (const file of ['/c/Users/x/.env', '\\secrets\\op.env']) {
+      expect(() => applyEnvFallback({ OPENPROJECT_ENV_FILE: file }, moduleDir)).toThrow('with a drive letter or UNC share');
+    }
+    // A UNC share is anchored. URL and key are set, so nothing is read (no network access).
+    const base = { OPENPROJECT_URL: 'https://x', OPENPROJECT_API_KEY: 'k' };
+    expect(applyEnvFallback({ ...base, OPENPROJECT_ENV_FILE: '\\\\server\\share\\op.env' }, moduleDir).loadedFrom).toBeNull();
   });
 
   it('fails when OPENPROJECT_ENV_FILE does not exist', () => {
     const missing = path.join(dir, 'missing.env');
-    expect(() => applyEnvFallback({ OPENPROJECT_ENV_FILE: missing })).toThrow(
+    expect(() => applyEnvFallback({ OPENPROJECT_ENV_FILE: missing }, moduleDir)).toThrow(
       `OPENPROJECT_ENV_FILE points to a missing file: ${missing}`,
     );
     // Forward slashes are absolute too (Windows registrations often use them).
-    expect(() => applyEnvFallback({ OPENPROJECT_ENV_FILE: missing.replaceAll('\\', '/') })).toThrow('points to a missing file');
+    expect(() => applyEnvFallback({ OPENPROJECT_ENV_FILE: missing.replaceAll('\\', '/') }, moduleDir)).toThrow('points to a missing file');
   });
 
   it('does not read OPENPROJECT_ENV_FILE when URL and key are set', () => {
@@ -105,7 +117,7 @@ describe('applyEnvFallback', () => {
       OPENPROJECT_URL: 'https://x',
       OPENPROJECT_API_KEY: 'k',
     };
-    expect(applyEnvFallback(env).loadedFrom).toBeNull();
+    expect(applyEnvFallback(env, moduleDir).loadedFrom).toBeNull();
   });
 
   it('fails when a .env candidate cannot be read', async () => {
@@ -126,7 +138,7 @@ describe('applyEnvFallback', () => {
     const envFile = path.join(dir, '.env');
     await writeFile(envFile, 'OPENPROJECT_URL=https://from-file.test\nOPENPROJECT_API_KEY=\nOPENPROJECT_PROTECTED_TRANSITIONS=\n');
     const env: NodeJS.ProcessEnv = { OPENPROJECT_ENV_FILE: envFile, OPENPROJECT_API_KEY: '' };
-    const res = applyEnvFallback(env);
+    const res = applyEnvFallback(env, moduleDir);
     expect(env.OPENPROJECT_PROTECTED_TRANSITIONS).toBe('');
     expect(res.appliedKeys.sort()).toEqual(['OPENPROJECT_PROTECTED_TRANSITIONS', 'OPENPROJECT_URL']);
   });

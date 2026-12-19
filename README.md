@@ -40,7 +40,7 @@ reach GitHub but not the npm registry (npm 12+ refuses URL installs unless you p
 `--allow-remote`):
 
 ```bash
-npm install -g --allow-remote=root https://github.com/kkurt/openproject-mcp/releases/download/v0.1.1/openproject-agent-0.1.1.tgz
+npm install -g --allow-remote=root https://github.com/kkurt/openproject-mcp/releases/download/v0.1.2/openproject-agent-0.1.2.tgz
 ```
 
 Either way, that puts two commands on your `PATH`: `openproject-mcp` (the MCP server) and

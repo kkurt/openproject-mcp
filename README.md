@@ -135,10 +135,11 @@ claude mcp add openproject -s user \
 > even if `claude mcp list` says Connected.
 
 **Both env vars are mandatory** (`OPENPROJECT_URL`, `OPENPROJECT_API_KEY`) — but if either
-is missing from the registration, the server falls back to a `.env` file, searched in this
-order: `$OPENPROJECT_ENV_FILE`, the package's `.env`, this repo's `.env` (source checkouts
-only; with a release install, put the vars in the registration or point
-`OPENPROJECT_ENV_FILE` at a file). The working directory is never searched: Claude Code
+is missing from the registration, the server falls back to a `.env` file. If
+`OPENPROJECT_ENV_FILE` is set, that file is the only one read. Otherwise the server tries the
+package's `.env`, then this repo's `.env` (source checkouts only; with a release install, put
+the vars in the registration or point `OPENPROJECT_ENV_FILE` at a file). The working
+directory is never searched: Claude Code
 starts the server in whatever project is open, and that project's `.env` must not be able to
 redirect your API key. `OPENPROJECT_ENV_FILE` must be an absolute path (on Windows with the
 drive letter, e.g. `C:/Users/me/openproject.env`); a missing

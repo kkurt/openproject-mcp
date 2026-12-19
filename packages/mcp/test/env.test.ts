@@ -134,6 +134,25 @@ describe('applyEnvFallback', () => {
     expect(((error as Error).cause as NodeJS.ErrnoException).code).toBe('EISDIR');
   });
 
+  it('reads no other file when OPENPROJECT_ENV_FILE is set', async () => {
+    const explicit = path.join(dir, 'op.env');
+    await writeFile(explicit, 'OPENPROJECT_URL=https://explicit.test\n');
+    const pkgEnv = path.join(dir, 'node_modules', 'openproject-agent', '.env');
+    await mkdir(path.dirname(pkgEnv), { recursive: true });
+    await writeFile(pkgEnv, 'OPENPROJECT_URL=https://other.test\nOPENPROJECT_API_KEY=other-key\n');
+
+    // The explicit file fills only part of what is missing: the rest stays missing.
+    const env: NodeJS.ProcessEnv = { OPENPROJECT_ENV_FILE: explicit };
+    const res = applyEnvFallback(env, moduleDir);
+    expect(res).toEqual({ loadedFrom: explicit, appliedKeys: ['OPENPROJECT_URL'], searched: [explicit] });
+    expect(env.OPENPROJECT_API_KEY).toBeUndefined();
+
+    // The explicit file fills nothing: no fall-through to the package .env either.
+    const env2: NodeJS.ProcessEnv = { OPENPROJECT_ENV_FILE: explicit, OPENPROJECT_URL: 'https://registration.test' };
+    expect(applyEnvFallback(env2, moduleDir).loadedFrom).toBeNull();
+    expect(env2.OPENPROJECT_API_KEY).toBeUndefined();
+  });
+
   it('applies an empty file value to an unset key, but never an empty over a blank one', async () => {
     const envFile = path.join(dir, '.env');
     await writeFile(envFile, 'OPENPROJECT_URL=https://from-file.test\nOPENPROJECT_API_KEY=\nOPENPROJECT_PROTECTED_TRANSITIONS=\n');
@@ -161,6 +180,14 @@ describe('envFileCandidates', () => {
       path.join(dir, 'packages', 'mcp', '.env'),
       path.join(dir, '.env'),
     ]);
+  });
+
+  it('lists only OPENPROJECT_ENV_FILE when it is set', async () => {
+    await writeFile(path.join(dir, 'pnpm-workspace.yaml'), "packages:\n  - 'packages/*'\n");
+    const moduleDir = path.join(dir, 'packages', 'mcp', 'dist');
+    await mkdir(moduleDir, { recursive: true });
+    const explicit = path.join(dir, 'op.env');
+    expect(envFileCandidates({ OPENPROJECT_ENV_FILE: explicit }, moduleDir)).toEqual([explicit]);
   });
 
   it('omits the repo-root .env in an installed layout', async () => {

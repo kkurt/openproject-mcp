@@ -6,9 +6,10 @@
  * back to a .env file (as the orchestrator already does) makes such registrations
  * work, and means agents never need to read the .env themselves.
  *
- * Search order (the first file that fills a missing var wins): $OPENPROJECT_ENV_FILE, <package root>/.env,
- * <repo root>/.env (only when running from the monorepo checkout). Existing env
- * vars are NEVER overridden.
+ * When $OPENPROJECT_ENV_FILE is set, it is the ONLY file read. Otherwise the search
+ * order (the first file that fills a missing var wins) is <package root>/.env, then
+ * <repo root>/.env (only when running from the monorepo checkout). Existing env vars
+ * are NEVER overridden.
  *
  * The working directory is deliberately NOT searched: MCP clients start the server
  * in whatever project is open, so a cloned repo's .env could point the API key at
@@ -46,7 +47,8 @@ function isAnchoredPath(p: string): boolean {
 }
 
 /**
- * Candidate .env locations for this binary, most specific first.
+ * Candidate .env locations for this binary, most specific first: just
+ * OPENPROJECT_ENV_FILE when it is set, else the package and (source checkout) repo .env.
  * `moduleDir` is <pkg>/dist (built or release bundle) or <pkg>/src (tests).
  * Throws when OPENPROJECT_ENV_FILE is not an absolute path.
  */
@@ -54,8 +56,6 @@ export function envFileCandidates(
   env: NodeJS.ProcessEnv = process.env,
   moduleDir: string = dirname(fileURLToPath(import.meta.url)),
 ): string[] {
-  const pkgRoot = resolve(moduleDir, '..');
-  const candidates: string[] = [];
   const explicit = env.OPENPROJECT_ENV_FILE;
   if (explicit) {
     // A relative path would resolve against the cwd: the open project (see the header).
@@ -63,13 +63,15 @@ export function envFileCandidates(
       const how = process.platform === 'win32' ? ' with a drive letter or UNC share' : '';
       throw new Error(`OPENPROJECT_ENV_FILE must be an absolute path${how} (got "${explicit}")`);
     }
-    candidates.push(resolve(explicit));
+    // The file the user chose is the only source: no fall-through to another .env.
+    return [resolve(explicit)];
   }
-  candidates.push(join(pkgRoot, '.env'));
+  const pkgRoot = resolve(moduleDir, '..');
+  const candidates = [join(pkgRoot, '.env')];
   // A release install has no repo root; two levels up would be e.g. the global npm prefix.
   const repoRoot = resolve(pkgRoot, '..', '..');
   if (existsSync(join(repoRoot, 'pnpm-workspace.yaml'))) candidates.push(join(repoRoot, '.env'));
-  return [...new Set(candidates)];
+  return candidates;
 }
 
 export interface EnvFallbackResult {
@@ -115,9 +117,9 @@ export function applyEnvFallback(env: NodeJS.ProcessEnv = process.env, moduleDir
   const missingRequired = REQUIRED.filter((k) => !env[k]?.trim());
   if (missingRequired.length === 0) return { loadedFrom: null, appliedKeys: [], searched };
 
-  const explicitFile = env.OPENPROJECT_ENV_FILE ? searched[0] : undefined;
+  const explicit = Boolean(env.OPENPROJECT_ENV_FILE); // then `searched` holds only that file
   for (const candidate of searched) {
-    const content = readCandidate(candidate, candidate === explicitFile);
+    const content = readCandidate(candidate, explicit);
     if (content === null) continue;
     const parsed = parseEnvFile(content);
     const appliedKeys: string[] = [];

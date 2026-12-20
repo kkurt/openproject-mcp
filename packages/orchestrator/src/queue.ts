@@ -73,7 +73,7 @@ export async function buildQueue(
 }
 
 /** Board mode: pull cards from a board column (board order preserved via query_id),
- * then narrow client-side by type / assignee=me and skip processed. */
+ * then narrow client-side by type / assignee (me or none) and skip processed. */
 async function buildBoardQueue(
   client: OpenProjectClient,
   config: AppConfig,
@@ -81,6 +81,16 @@ async function buildBoardQueue(
   options: QueueOptions,
   boardName: string,
 ): Promise<WorkPackageSummaryDTO[]> {
+  // Board cards carry only the assignee's name, so board mode narrows by "me" and "none" alone. Any other
+  // value is refused rather than ignored: ignoring it would let a --write run act on everyone's cards.
+  const assignee = config.filters.assignee?.trim().toLowerCase();
+  if (assignee && assignee !== 'me' && assignee !== 'none') {
+    throw new Error(
+      `Board mode filters by assignee "me" or "none" only (board cards carry just the assignee's name), ` +
+        `not '${config.filters.assignee}'. Leave filters.assignee out, or drop the board to filter by name.`,
+    );
+  }
+
   const board = await client.getBoard(boardName, config.project);
   const columnName = options.column ?? config.board?.sourceColumn ?? board.columns[0]?.name;
   const column = columnName
@@ -95,10 +105,11 @@ async function buildBoardQueue(
     const set = new Set(types.map((t) => t.toLowerCase()));
     cards = cards.filter((c) => c.type != null && set.has(c.type.toLowerCase()));
   }
-  // Board cards carry only the assignee's name, so board mode narrows by "me" (any case) alone.
-  if (config.filters.assignee?.trim().toLowerCase() === 'me') {
+  if (assignee === 'me') {
     const me = await client.getCurrentUser();
     cards = cards.filter((c) => c.assignee === me.name);
+  } else if (assignee === 'none') {
+    cards = cards.filter((c) => c.assignee === null);
   }
 
   const pending = cards.filter((c) => !state.isProcessed(c.id));

@@ -82,6 +82,23 @@ describe('buildQueue board mode', () => {
     expect(queue.map((w) => w.id)).toEqual([290]);
   });
 
+  it('assignee "none" narrows a board to unassigned cards', async () => {
+    const client = boardClient([summary(311, 'Bug', null), summary(312, 'Bug', 'Me')]);
+    const config = makeConfig({ board: { name: 'Kanban' }, filters: { assignee: 'None' } });
+    const queue = await buildQueue(client, config, state, {});
+    expect(queue.map((w) => w.id)).toEqual([311]);
+  });
+
+  it('refuses an assignee filter board mode cannot apply instead of ignoring it', async () => {
+    const client = boardClient([summary(321, 'Bug', 'Ayşe Demir')]);
+    const config = makeConfig({ board: { name: 'Kanban' }, filters: { assignee: 'Ayşe Demir' } });
+    await expect(buildQueue(client, config, state, {})).rejects.toThrow(
+      'Board mode filters by assignee "me" or "none" only (board cards carry just the assignee\'s name), ' +
+        "not 'Ayşe Demir'. Leave filters.assignee out, or drop the board to filter by name.",
+    );
+    expect(client.listAllBoardColumnWorkPackages).not.toHaveBeenCalled();
+  });
+
   it('assignee "Me" in any case narrows a board to the current user, as list mode does', async () => {
     const client = boardClient([summary(301, 'Bug', 'Me'), summary(302, 'Bug', 'Someone Else')]);
     const config = makeConfig({ board: { name: 'Kanban' }, filters: { assignee: ' Me ' } });

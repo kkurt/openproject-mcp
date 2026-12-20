@@ -324,7 +324,8 @@ Instead of `filters.statuses`, you can drive the queue from a **board column**. 
 ```
 
 The queue is pulled from that column via its saved query (preserving board order), then
-still narrowed by `filters.types` / `filters.assignee`. Because these are status-based
+still narrowed by `filters.types` / `filters.assignee` (`"me"` or `"none"` only: cards carry
+just the assignee's name, and any other value is refused). Because these are status-based
 boards, advancing a card across columns is just a status change — so `statusFlow` already
 moves cards on the board. Board names are unique only within a project, so the board is
 resolved within `config.project`.

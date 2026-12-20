@@ -1,6 +1,6 @@
 {
   "name": "@openproject-agent/mcp",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "MCP (stdio) server exposing OpenProject API v3 to Claude Code.",
   "license": "MIT",
   "type": "module",

@@ -1463,6 +1463,18 @@ describe('time entries', () => {
     ]);
   });
 
+  it('a group or placeholder name is refused: time is logged by users', async () => {
+    server.use(
+      http.get(`${BASE}/api/v3/projects/3/available_assignees`, () =>
+        HttpResponse.json(halCollection([userHal(7, 'Ayşe Demir', 'ayse'), groupHal(15, 'Backend')])),
+      ),
+    );
+    await expect(makeClient().listTimeEntries({ projectId: 3, user: 'backend' })).rejects.toThrow(
+      "'backend' matches Backend, which is a group or placeholder, not a user; time is logged by users. " +
+        'Pass a user\'s name or id, or "me".',
+    );
+  });
+
   it('a user name without a project is refused before any request', async () => {
     await expect(makeClient().listTimeEntries({ user: 'Ayşe Demir' })).rejects.toThrow(
       "Pass projectId to look up user 'Ayşe Demir' by name, or pass \"me\" or a numeric user id.",

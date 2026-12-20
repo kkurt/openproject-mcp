@@ -1155,7 +1155,16 @@ export class OpenProjectClient {
         422,
       );
     }
-    return String((await this.resolveAssignee(user, projectId)).id);
+    const person = await this.resolveAssignee(user, projectId);
+    // Groups and placeholder users can be assignees, but only users log time.
+    if (!/\/users\/\d+$/.test(person.href)) {
+      throw new UnprocessableError(
+        `'${user}' matches ${person.name}, which is a group or placeholder, not a user; time is logged by users. ` +
+          'Pass a user\'s name or id, or "me".',
+        422,
+      );
+    }
+    return String(person.id);
   }
 
   /** Log time against a work package (optional feature; /time_entries). */

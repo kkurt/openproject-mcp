@@ -696,6 +696,23 @@ describe('journal / schema / create', () => {
     );
   });
 
+  it('getWorkPackageSchema falls back to the plain schema on 403 under a sub-path', async () => {
+    // OpenProject puts its sub-path in every href.
+    const SUB = `${BASE}/openproject`;
+    server.use(
+      http.get(`${SUB}/api/v3/work_packages/42`, () =>
+        HttpResponse.json(workPackageHal({ _links: { schema: { href: '/openproject/api/v3/work_packages/schemas/6-7' } } })),
+      ),
+      http.post(`${SUB}/api/v3/work_packages/42/form`, () =>
+        HttpResponse.json({ _type: 'Error', message: 'You are not authorized to access this resource.' }, { status: 403 }),
+      ),
+      http.get(`${SUB}/api/v3/work_packages/schemas/6-7`, () => HttpResponse.json(plainSchema)),
+    );
+    const schema = await new OpenProjectClient({ url: SUB, apiKey: 'secret', timeoutMs: 0 }).getWorkPackageSchema(42);
+    expect(schema.id).toBe('6-7');
+    expect(schema.note).toMatch(/\(403\)/);
+  });
+
   it('getWorkPackageSchema does not fall back on 401', async () => {
     server.use(
       http.get(`${BASE}/api/v3/work_packages/42`, () => HttpResponse.json(wpWithSchemaLink())),

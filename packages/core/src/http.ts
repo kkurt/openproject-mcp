@@ -24,7 +24,7 @@ export interface HttpClientOptions {
   fetchImpl?: FetchLike;
   /** Override the delay function (tests). Defaults to real setTimeout. */
   sleep?: (ms: number) => Promise<void>;
-  /** Max retry attempts for 429/5xx/network errors. Default 3. */
+  /** Max retry attempts for 429 (any request) and 5xx/network errors (idempotent requests only). Default 3. */
   maxRetries?: number;
   /** Base backoff delay in ms (grows as base * 2^attempt). Default 500. */
   backoffBaseMs?: number;
@@ -101,6 +101,16 @@ export class HttpClient {
     return this.request<T>('PATCH', path, { ...options, body });
   }
 
+  /** GET a HAL href as OpenProject returns it (sub-path included); only hrefs under the API base are sent. */
+  async getByHref<T>(href: string, options?: RequestOptions): Promise<T> {
+    const url = new URL(resolveHref(this.baseUrl, href));
+    const api = new URL(this.apiBase);
+    if (url.origin !== api.origin || !url.pathname.startsWith(`${api.pathname}/`)) {
+      throw new OpenProjectError(`Not an OpenProject API href: ${href}`, 0);
+    }
+    return this.get<T>(`${url.pathname.slice(api.pathname.length)}${url.search}`, options);
+  }
+
   private buildUrl(path: string, query?: RequestOptions['query']): string {
     const url = new URL(`${this.apiBase}${path.startsWith('/') ? path : `/${path}`}`);
     if (query) {
@@ -150,8 +160,7 @@ export class HttpClient {
       try {
         res = await this.doFetch(url, init);
       } catch (err) {
-        const message = (err as Error)?.message || 'network request failed';
-        lastError = new NetworkError(note ? `${message} ${note}` : message, 0, { cause: err });
+        lastError = new NetworkError((err as Error)?.message || 'network request failed', 0, { cause: err, note });
         if (idempotent && attempt < this.maxRetries) {
           await this.sleep(this.backoff(attempt));
           continue;

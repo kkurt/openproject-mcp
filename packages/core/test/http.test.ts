@@ -165,6 +165,29 @@ describe('HttpClient.getBinaryByHref', () => {
   });
 });
 
+describe('HttpClient.getByHref', () => {
+  it('GETs a sub-path href through the API base without repeating the sub-path', async () => {
+    let hits = 0;
+    server.use(
+      http.get(`${BASE}/openproject/api/v3/work_packages/schemas/6-7`, () => {
+        hits += 1;
+        return HttpResponse.json({ _type: 'Schema' });
+      }),
+    );
+    const client = makeClient({ url: `${BASE}/openproject` });
+    expect(await client.getByHref('/openproject/api/v3/work_packages/schemas/6-7')).toEqual({ _type: 'Schema' });
+    expect(hits).toBe(1);
+  });
+
+  it('refuses an href outside the OpenProject API, without sending it', async () => {
+    const fetchImpl = vi.fn(async () => new Response('{}'));
+    const client = new HttpClient({ url: BASE, apiKey: 'k', fetchImpl, timeoutMs: 0 });
+    await expect(client.getByHref('https://other.example/api/v3/work_packages/1')).rejects.toThrow(/Not an OpenProject API href/);
+    await expect(client.getByHref('/attachments/1')).rejects.toThrow(/Not an OpenProject API href/);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
 describe('HttpClient write retries', () => {
   const NOTE = /may have reached OpenProject/;
 
@@ -192,8 +215,8 @@ describe('HttpClient write retries', () => {
     const client = new HttpClient({ url: BASE, apiKey: 'k', fetchImpl, sleep, timeoutMs: 0 });
     const err = (await client.patch('/work_packages/1', { lockVersion: 1 }).catch((e) => e)) as NetworkError;
     expect(err).toBeInstanceOf(NetworkError);
-    expect(err.message).toMatch(/ECONNRESET/);
-    expect(err.message).toMatch(NOTE);
+    // The note reads as its own sentence even when the cause has no full stop.
+    expect(err.message).toMatch(/^ECONNRESET\. The request may have reached OpenProject/);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 

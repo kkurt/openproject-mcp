@@ -17,6 +17,14 @@ export interface OpenProjectErrorOptions {
   cause?: unknown;
   /** For 429 responses: how long to wait before retrying, in ms. */
   retryAfterMs?: number;
+  /** A sentence appended to the message (e.g. that a failed write may have been applied). */
+  note?: string;
+}
+
+/** `message` followed by `note` as a sentence of its own. */
+function withNote(message: string, note: string | undefined): string {
+  if (!note) return message;
+  return `${message}${/[.!?]$/.test(message.trimEnd()) ? '' : '.'} ${note}`;
 }
 
 /** Base class for all OpenProject client errors. */
@@ -27,7 +35,7 @@ export class OpenProjectError extends Error {
   readonly retryAfterMs: number | undefined;
 
   constructor(message: string, status: number, options: OpenProjectErrorOptions = {}) {
-    super(message, options.cause !== undefined ? { cause: options.cause } : undefined);
+    super(withNote(message, options.note), options.cause !== undefined ? { cause: options.cause } : undefined);
     this.name = new.target.name;
     this.status = status;
     this.details = options.details ?? [];
@@ -92,9 +100,8 @@ export function errorFromResponse(
   body: unknown,
   extra: { retryAfterMs?: number; note?: string } = {},
 ): OpenProjectError {
-  const { message: serverMessage, details } = extractErrorInfo(body);
-  const message = extra.note ? `${serverMessage} ${extra.note}` : serverMessage;
-  const options: OpenProjectErrorOptions = { details, body, retryAfterMs: extra.retryAfterMs };
+  const { message, details } = extractErrorInfo(body);
+  const options: OpenProjectErrorOptions = { details, body, retryAfterMs: extra.retryAfterMs, note: extra.note };
   if (status === 401 || status === 403) return new AuthError(message, status, options);
   if (status === 404) return new NotFoundError(message, status, options);
   if (status === 409) return new ConflictError(message, status, options);

@@ -447,11 +447,12 @@ What changed in each release, newest first. Changes merged but not released yet 
 - Writes (creating a work package, adding a comment, logging time, updating a work package) are
   no longer sent again after a server error (5xx) or a network failure, which could create
   duplicates or append the same text twice. The error now says the change may have been applied.
-  Rate-limited writes (429) and read-only requests are still retried.
+  Rate-limited writes (429) are still retried, and reads are retried as before.
 - `get_attachment` sends the API key only to the OpenProject server, never to another host a
   download link points to.
-- OpenProject served under a sub-path (e.g. `https://host/openproject`): attachment downloads and
-  `downloadUrl`s no longer repeat the sub-path (`/openproject/openproject/...`), which failed.
+- OpenProject served under a sub-path (e.g. `https://host/openproject`): attachment downloads,
+  `downloadUrl`s and `get_work_package_schema` for users who may not edit the work package no
+  longer repeat the sub-path (`/openproject/openproject/...`), which failed.
 
 ### 0.2.1 — 2026-12-20
 

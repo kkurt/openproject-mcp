@@ -423,7 +423,7 @@ export class OpenProjectClient {
     } catch (err) {
       // A view-only user may read the schema but not open the edit form; anything else is a real failure.
       if (!(err instanceof AuthError && err.status === 403)) throw err;
-      const schema = await this.http.get<HalResource>(href.replace(/^\/api\/v3/, ''));
+      const schema = await this.http.getByHref<HalResource>(href);
       return { ...map.mapWorkPackageSchema(schema), note: SCHEMA_WITHOUT_OPTIONS_NOTE };
     }
     return map.mapWorkPackageSchema(formSchema, href);

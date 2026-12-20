@@ -90,6 +90,54 @@ export interface ListWorkPackagesParams {
   offset?: number;
 }
 
+/** Relation types, each read from the work package's side: "10 blocks 20", "10 is partof 20". */
+export const RELATION_TYPES = [
+  'relates',
+  'duplicates',
+  'duplicated',
+  'blocks',
+  'blocked',
+  'precedes',
+  'follows',
+  'includes',
+  'partof',
+  'requires',
+  'required',
+] as const;
+
+export type RelationType = (typeof RELATION_TYPES)[number];
+
+export interface CreateRelationParams {
+  /** How the work package relates to the target, read from its side. */
+  type: RelationType;
+  /** The other work package's id. */
+  targetId: number;
+  description?: string;
+  /** Working days between the two; precedes and follows only. */
+  lag?: number;
+}
+
+/** What creating a relation would do, read with GETs only: OpenProject has no relation form to validate against. */
+export interface RelationCreatePreview {
+  workPackage: WorkPackageSummaryDTO;
+  target: WorkPackageSummaryDTO;
+  type: RelationType;
+  description: string | null;
+  lag: number | null;
+  /** False when OpenProject does not offer this user to add relations to the work package. */
+  canAddRelation: boolean;
+  /** Relations already between the two, read from the work package's side. */
+  existing: RelationDTO[];
+}
+
+/** Refuse what OpenProject would reject or ignore before anything is sent. */
+function assertRelationValid(id: number, params: CreateRelationParams): void {
+  if (params.targetId === id) throw new UnprocessableError(`Work package ${id} cannot be related to itself.`, 422);
+  if (params.lag !== undefined && params.type !== 'precedes' && params.type !== 'follows') {
+    throw new UnprocessableError(`lag applies to precedes and follows relations only, not to ${params.type}.`, 422);
+  }
+}
+
 const DEFAULT_SORT: SortBy = [
   ['priority', 'desc'],
   ['id', 'asc'],
@@ -930,6 +978,36 @@ export class OpenProjectClient {
     const { body, customFields } = await this.buildCreate(projectId, params);
     const form = await this.createForm(projectId, body);
     return { customFields, validationErrors: map.mapValidationErrors(form) };
+  }
+
+  /** Relate a work package to another; the type reads from its side (`blocks`: id blocks targetId). */
+  async createRelation(id: number, params: CreateRelationParams): Promise<RelationDTO> {
+    assertRelationValid(id, params);
+    const body: Record<string, unknown> = { type: params.type };
+    if (params.description) body['description'] = params.description;
+    if (params.lag !== undefined) body['lag'] = params.lag;
+    body['_links'] = { to: { href: `/api/v3/work_packages/${params.targetId}` } };
+    const created = await this.http.post<HalResource>(`/work_packages/${id}/relations`, body);
+    return map.mapRelation(created, id);
+  }
+
+  /** Both work packages, whether this user may relate them, and the relations already between them. */
+  async previewRelation(id: number, params: CreateRelationParams): Promise<RelationCreatePreview> {
+    assertRelationValid(id, params);
+    const [wp, target, relations] = await Promise.all([
+      this.http.get<HalResource>(`/work_packages/${id}`),
+      this.http.get<HalResource>(`/work_packages/${params.targetId}`),
+      this.getRelations(id),
+    ]);
+    return {
+      workPackage: map.mapWorkPackageSummary(wp, this.baseUrl),
+      target: map.mapWorkPackageSummary(target, this.baseUrl),
+      type: params.type,
+      description: params.description ?? null,
+      lag: params.lag ?? null,
+      canAddRelation: map.linkHref(wp, 'addRelation') !== null,
+      existing: relations.filter((r) => r.targetId === params.targetId),
+    };
   }
 
   /** Log time against a work package (optional feature; /time_entries). */

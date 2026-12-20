@@ -9,6 +9,7 @@ import {
   groupHal,
   halCollection,
   priorityHal,
+  relationHal,
   sprintHal,
   statusHal,
   typeHal,
@@ -1196,5 +1197,72 @@ describe('sprints and versions', () => {
     const links = posted['_links'] as Record<string, unknown>;
     expect(links['sprint']).toEqual({ href: '/api/v3/sprints/4' });
     expect(links['version']).toEqual({ href: '/api/v3/versions/7' });
+  });
+});
+
+describe('relations', () => {
+  it('createRelation posts the type, description, lag and target, and returns the relation from its side', async () => {
+    let posted: Record<string, unknown> = {};
+    server.use(
+      http.post(`${BASE}/api/v3/work_packages/42/relations`, async ({ request }) => {
+        posted = (await request.json()) as Record<string, unknown>;
+        const created = { ...relationHal(501, 'precedes', 'follows', 42, 50), description: 'deploy first', lag: 2 };
+        return HttpResponse.json(created, { status: 201 });
+      }),
+    );
+    const relation = await makeClient().createRelation(42, {
+      type: 'precedes',
+      targetId: 50,
+      description: 'deploy first',
+      lag: 2,
+    });
+    expect(posted).toEqual({
+      type: 'precedes',
+      description: 'deploy first',
+      lag: 2,
+      _links: { to: { href: '/api/v3/work_packages/50' } },
+    });
+    expect(relation).toEqual({ id: 501, type: 'precedes', targetId: 50, targetSubject: 'WP 50', description: 'deploy first' });
+  });
+
+  it('refuses a self relation and a lag outside precedes/follows before sending anything', async () => {
+    const client = makeClient();
+    await expect(client.createRelation(42, { type: 'relates', targetId: 42 })).rejects.toThrow(
+      'Work package 42 cannot be related to itself.',
+    );
+    await expect(client.createRelation(42, { type: 'blocks', targetId: 50, lag: 1 })).rejects.toThrow(
+      'lag applies to precedes and follows relations only, not to blocks.',
+    );
+    await expect(client.previewRelation(42, { type: 'relates', targetId: 42 })).rejects.toThrow(UnprocessableError);
+  });
+
+  it('previewRelation reads both work packages, the addRelation link and the relations already between them', async () => {
+    const addRelation = { href: '/api/v3/work_packages/42/relations', method: 'post' };
+    server.use(
+      http.get(`${BASE}/api/v3/work_packages/42`, () => HttpResponse.json(workPackageHal({ _links: { addRelation } }))),
+      http.get(`${BASE}/api/v3/work_packages/50`, () => HttpResponse.json(workPackageHal({ id: 50, subject: 'Deploy' }))),
+      http.get(`${BASE}/api/v3/work_packages/42/relations`, () =>
+        HttpResponse.json(halCollection([relationHal(7, 'blocks', 'blocked', 50, 42), relationHal(8, 'relates', 'relates', 42, 60)])),
+      ),
+    );
+    const preview = await makeClient().previewRelation(42, { type: 'precedes', targetId: 50 });
+    expect(preview).toMatchObject({
+      workPackage: { id: 42, subject: 'Fix the login crash' },
+      target: { id: 50, subject: 'Deploy' },
+      type: 'precedes',
+      description: null,
+      lag: null,
+      canAddRelation: true,
+    });
+    expect(preview.existing).toEqual([{ id: 7, type: 'blocked', targetId: 50, targetSubject: 'WP 50', description: null }]);
+  });
+
+  it('previewRelation says when the user may not add relations', async () => {
+    server.use(
+      http.get(`${BASE}/api/v3/work_packages/42`, () => HttpResponse.json(workPackageHal())),
+      http.get(`${BASE}/api/v3/work_packages/50`, () => HttpResponse.json(workPackageHal({ id: 50 }))),
+      http.get(`${BASE}/api/v3/work_packages/42/relations`, () => HttpResponse.json(halCollection([]))),
+    );
+    expect((await makeClient().previewRelation(42, { type: 'relates', targetId: 50 })).canAddRelation).toBe(false);
   });
 });

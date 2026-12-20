@@ -184,3 +184,27 @@ describe('mapWorkPackageDetail sprint and version', () => {
     expect(mapWorkPackageDetail(workPackageHal(), parts, BASE)).toMatchObject({ sprint: null, version: null });
   });
 });
+
+describe('mapRelation direction', () => {
+  it('reads the type from the current work package: the to side gets reverseType', () => {
+    const relationHal = {
+      _type: 'Relation',
+      id: 99,
+      type: 'blocks',
+      reverseType: 'blocked',
+      description: null,
+      _links: {
+        from: { href: '/api/v3/work_packages/42', title: 'This one' },
+        to: { href: '/api/v3/work_packages/50', title: 'Other one' },
+      },
+    };
+    expect(mapRelation(relationHal, 50)).toEqual({
+      id: 99,
+      type: 'blocked',
+      targetId: 42,
+      targetSubject: 'This one',
+      description: null,
+    });
+    expect(mapRelation(relationHal, 42).type).toBe('blocks');
+  });
+});

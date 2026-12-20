@@ -262,6 +262,9 @@ dates, estimate, % done, priority, assignee, accountable, parent, sprint, versio
 `null` clears a field; dryRun returns a before/after diff plus the validation errors OpenProject
 would raise; pass `lockVersion` from `get_work_package` to have a concurrent edit reported instead
 of overwritten),
+`create_relation` (relate two work packages — blocks, precedes, follows, relates, partof, … read
+from the first one's side, with `lag` for precedes/follows; dryRun reads both, says whether you may
+add relations and lists those already between them; relations are never deleted),
 `assign_work_package`, `log_time`.
 
 Wherever a user is set (assignee, accountable), pass `"me"`, a numeric user id, or the exact name
@@ -490,6 +493,13 @@ What changed in each release, newest first. Changes merged but not released yet 
   `list_work_packages` / `get_next_work_package` filter by `sprint` and `version` (a name, an id,
   or `"none"`); `create_work_package` and `update_work_package` set them (`null` clears on
   update); `get_work_package` shows both.
+- `create_relation`: relate two work packages (blocks, precedes/follows with `lag`, relates,
+  partof, …); dryRun shows both work packages, whether you may add relations and the relations
+  already between them, without writing.
+
+**Fixed**
+- Relations read from the other end now show the reverse type: the work package that is blocked
+  sees `blocked`, not `blocks` (`get_work_package` and the orchestrator prompt).
 
 **Changed**
 - CI builds, type-checks (tests included), tests and lints every push to `main` and every pull

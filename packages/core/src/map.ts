@@ -194,14 +194,19 @@ function schemaIdFromHref(href: string | null): string {
   return match?.[1] ?? '';
 }
 
+/**
+ * A relation seen from the current work package. OpenProject's `type` reads from the `from` side
+ * ("from blocks to"), so on the `to` side the `reverseType` ("blocked") is the one that holds.
+ */
 export function mapRelation(hal: HalResource, currentWorkPackageId: number): RelationDTO {
   const fromHref = linkHref(hal, 'from');
   const fromId = idFromHref(fromHref);
-  const otherKey = fromId === currentWorkPackageId ? 'to' : 'from';
-  const other = singleLink(hal, otherKey);
+  const isFrom = fromId === currentWorkPackageId;
+  const other = singleLink(hal, isFrom ? 'to' : 'from');
+  const type = str(hal['type']);
   return {
     id: hal.id ?? 0,
-    type: str(hal['type']) ?? 'relates',
+    type: (isFrom ? type : (str(hal['reverseType']) ?? type)) ?? 'relates',
     targetId: idFromHref(other?.href),
     targetSubject: other?.title ?? null,
     description: str(hal['description']),

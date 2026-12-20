@@ -3,6 +3,8 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import {
   OpenProjectError,
+  RELATION_TYPES,
+  type CreateRelationParams,
   type CreateWorkPackageParams,
   type UpdateWorkPackageParams,
   type WorkPackageChanges,
@@ -303,6 +305,51 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
         if (ctx.readOnly) return errorResult(READ_ONLY_MSG);
         const result = await ctx.client.editWorkPackage(workPackageId, params);
         return jsonResult({ ok: true, ...result, changes: compactChanges(result.changes) });
+      } catch (err) {
+        if (err instanceof OpenProjectError) return errorResult(describeApiError(err));
+        throw err;
+      }
+    },
+  );
+
+  server.registerTool(
+    'create_relation',
+    {
+      title: 'Create relation',
+      description:
+        'Relate a work package to another. The type reads from workPackageId\'s side: ' +
+        '{ workPackageId: 10, type: "blocks", targetId: 20 } means #10 blocks #20. lag (working days) applies ' +
+        'to precedes/follows only. dryRun reads both work packages, says whether you may add relations ' +
+        '(canAddRelation) and lists the relations already between them, without writing; OpenProject checks ' +
+        'the rest (e.g. cycles) only on the real write. Honors global read-only mode. Relations are never deleted.',
+      inputSchema: {
+        workPackageId: z.number().int().positive(),
+        type: z
+          .enum(RELATION_TYPES)
+          .describe(
+            'From workPackageId\'s side: blocks / blocked (it blocks / is blocked by the target), precedes / follows, ' +
+              'includes / partof, duplicates / duplicated, requires / required, relates.',
+          ),
+        targetId: z.number().int().positive().describe('The other work package id.'),
+        description: z.string().optional(),
+        lag: z.number().int().min(0).optional().describe('Working days between the two; precedes and follows only.'),
+        dryRun: z.boolean().optional(),
+      },
+    },
+    async ({ workPackageId, type, targetId, description, lag, dryRun }) => {
+      const params: CreateRelationParams = {
+        type,
+        targetId,
+        ...(description ? { description } : {}),
+        ...(lag !== undefined ? { lag } : {}),
+      };
+      try {
+        if (dryRun) {
+          const preview = await ctx.client.previewRelation(workPackageId, params);
+          return jsonResult({ dryRun: true, action: 'create_relation', ...preview });
+        }
+        if (ctx.readOnly) return errorResult(READ_ONLY_MSG);
+        return jsonResult({ ok: true, relation: await ctx.client.createRelation(workPackageId, params) });
       } catch (err) {
         if (err instanceof OpenProjectError) return errorResult(describeApiError(err));
         throw err;

@@ -105,6 +105,16 @@ function makeMockClient(overrides: Record<string, unknown> = {}) {
       changes: { subject: { from: 'Fix the login crash', to: 'Renamed' } },
       lockVersion: 4,
     })),
+    createRelation: vi.fn(async () => ({ id: 501, type: 'blocks', targetId: 50, targetSubject: 'Deploy', description: null })),
+    previewRelation: vi.fn(async () => ({
+      workPackage: summary,
+      target: { ...summary, id: 50, subject: 'Deploy' },
+      type: 'blocks',
+      description: null,
+      lag: null,
+      canAddRelation: true,
+      existing: [],
+    })),
     ...overrides,
   };
 }
@@ -152,6 +162,7 @@ describe('tool registration', () => {
       [
         'add_comment',
         'assign_work_package',
+        'create_relation',
         'create_work_package',
         'get_allowed_status_transitions',
         'get_attachment',
@@ -712,5 +723,46 @@ describe('board tools', () => {
     });
     expect(isError).toBe(true);
     expect(text).toMatch(/no column/i);
+  });
+});
+
+describe('create_relation', () => {
+  it('dryRun previews without writing; read-only refuses the write', async () => {
+    const { mcpClient, mock } = await harness();
+    const preview = await call(mcpClient, 'create_relation', { workPackageId: 42, type: 'blocks', targetId: 50, dryRun: true });
+    expect(preview.json()).toMatchObject({ dryRun: true, action: 'create_relation', canAddRelation: true, existing: [] });
+    expect(mock.previewRelation).toHaveBeenCalledWith(42, { type: 'blocks', targetId: 50 });
+    expect(mock.createRelation).not.toHaveBeenCalled();
+
+    const ro = await harness({ readOnly: true });
+    const res = await call(ro.mcpClient, 'create_relation', { workPackageId: 42, type: 'blocks', targetId: 50 });
+    expect(res.isError).toBe(true);
+    expect(ro.mock.createRelation).not.toHaveBeenCalled();
+  });
+
+  it('writes the relation with its description and lag', async () => {
+    const { mcpClient, mock } = await harness();
+    const { json } = await call(mcpClient, 'create_relation', {
+      workPackageId: 42,
+      type: 'precedes',
+      targetId: 50,
+      description: 'deploy first',
+      lag: 2,
+    });
+    expect(json()).toMatchObject({ ok: true, relation: { id: 501 } });
+    expect(mock.createRelation).toHaveBeenCalledWith(42, { type: 'precedes', targetId: 50, description: 'deploy first', lag: 2 });
+  });
+
+  it('reports a refused relation readably and rejects an unknown type', async () => {
+    const refuse = vi.fn(async () => {
+      throw new UnprocessableError('Work package 42 cannot be related to itself.', 422);
+    });
+    const { mcpClient } = await harness({ client: { createRelation: refuse } });
+    const res = await call(mcpClient, 'create_relation', { workPackageId: 42, type: 'relates', targetId: 42 });
+    expect(res.isError).toBe(true);
+    expect(res.text).toBe('Work package 42 cannot be related to itself.');
+    const bad = await call(mcpClient, 'create_relation', { workPackageId: 42, type: 'parent', targetId: 50 });
+    expect(bad.isError).toBe(true);
+    expect(refuse).toHaveBeenCalledTimes(1);
   });
 });

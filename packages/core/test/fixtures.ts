@@ -154,3 +154,20 @@ export function versionHal(id: number, name: string, status: string): Record<str
     _links: { self: { href: `/api/v3/versions/${id}`, title: name }, definingProject: { href: '/api/v3/projects/3' } },
   };
 }
+
+/** A relation as OpenProject returns it: `type` reads from the `from` side, `reverseType` from the `to` side. */
+export function relationHal(id: number, type: string, reverseType: string, fromId: number, toId: number): Record<string, unknown> {
+  return {
+    _type: 'Relation',
+    id,
+    name: type,
+    type,
+    reverseType,
+    description: null,
+    _links: {
+      self: { href: `/api/v3/relations/${id}` },
+      from: { href: `/api/v3/work_packages/${fromId}`, title: `WP ${fromId}` },
+      to: { href: `/api/v3/work_packages/${toId}`, title: `WP ${toId}` },
+    },
+  };
+}

@@ -73,6 +73,20 @@ claude mcp add openproject -s user -e OPENPROJECT_URL=https://openproject.exampl
 - Upgrade with `npm install -g openproject-agent@latest` (or a newer release URL); remove
   with `npm uninstall -g openproject-agent`.
 
+### Without installing (npx)
+
+`openproject-agent mcp` runs the same server as `openproject-mcp`, so npx can start it
+straight from the npm registry (it downloads the package once and caches it):
+
+```bash
+claude mcp add openproject -s user -e OPENPROJECT_URL=https://openproject.example.com -e OPENPROJECT_API_KEY=your-api-key -- npx -y openproject-agent mcp
+```
+
+On native Windows, npx needs `cmd /c` in front (`-- cmd /c npx -y openproject-agent mcp`);
+the absolute-path registration above is still the recommended form there. Arguments after `mcp`
+go to the server (`npx -y openproject-agent mcp --doctor`). To stay on one version until you
+choose to upgrade, pin it: `npx -y openproject-agent@X.Y.Z mcp`.
+
 ## Install from source
 
 ```bash
@@ -454,6 +468,11 @@ What changed in each release, newest first. Changes merged but not released yet 
 **Unreleased**.
 
 ### Unreleased
+
+**Added**
+- `openproject-agent mcp` starts the MCP server (arguments go to it), so
+  `npx -y openproject-agent mcp` runs it without installing anything.
+- npm keywords, so the package shows up in npm searches for OpenProject and MCP.
 
 **Changed**
 - CI builds, type-checks (tests included), tests and lints every push to `main` and every pull

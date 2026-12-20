@@ -99,6 +99,7 @@ function writePackage(metafile) {
     name: 'openproject-agent',
     version,
     description: 'OpenProject MCP server for Claude Code, plus a CLI that runs headless Claude Code against work packages.',
+    keywords: ['openproject', 'mcp', 'mcp-server', 'model-context-protocol', 'claude', 'claude-code', 'ai-agent', 'project-management', 'work-packages'],
     license: 'MIT',
     type: 'module',
     engines,
@@ -125,11 +126,12 @@ function pack() {
  * The call targets a closed port, so it must come back as a tool error: that runs the
  * bundled argument validation, API client, fetch and error mapping without a server.
  * Resolves only after the server has exited (it exits when its stdin closes).
+ * `args` follow the script, e.g. ['mcp'] to go through `openproject-agent mcp`.
  */
-export function mcpHandshake(serverPath) {
+export function mcpHandshake(serverPath, args = []) {
   return new Promise((resolvePromise, reject) => {
     const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, OPENPROJECT_URL: 'http://127.0.0.1:9', OPENPROJECT_API_KEY: 'smoke', OPENPROJECT_NO_ENV_FILE: '1' };
-    const child = spawn(process.execPath, [serverPath], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [serverPath, ...args], { env, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
     let serverVersion;
@@ -210,6 +212,11 @@ async function smokeTest(tarball) {
     const bundled = await mcpHandshake(join(installed, 'dist', 'openproject-mcp.js'));
     if (bundled.serverVersion !== version) {
       throw new Error(`MCP serverInfo.version is '${bundled.serverVersion}', expected '${version}'`);
+    }
+    // `openproject-agent mcp` is what `npx openproject-agent mcp` and the MCP Registry run.
+    const viaAgent = await mcpHandshake(join(installed, 'dist', 'openproject-agent.js'), ['mcp']);
+    if (viaAgent.serverVersion !== version || viaAgent.tools.join() !== bundled.tools.join()) {
+      throw new Error(`openproject-agent mcp served version '${viaAgent.serverVersion}' with ${viaAgent.tools.length} tools, expected '${version}' with ${bundled.tools.length}`);
     }
     // Bundling must not lose or add tools: compare with the unbundled workspace build.
     const unbundled = await mcpHandshake(join(root, ENTRIES['openproject-mcp']));

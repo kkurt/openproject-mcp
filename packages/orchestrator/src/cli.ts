@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** openproject-agent CLI: run | list | status | reset. */
+/** openproject-agent CLI: run | list | status | reset | mcp. */
 import { createWriteStream } from 'node:fs';
 import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
@@ -10,7 +10,7 @@ import dotenv from 'dotenv';
 import { OpenProjectClient, VERSION } from '@openproject-agent/core';
 import { loadConfig, maskSecret, type AppConfig } from './config.js';
 import { createLogger, type Logger } from './logger.js';
-import { buildMcpConfig, resolveMcpServerBin } from './mcp-config.js';
+import { buildMcpConfig, resolveMcpServerBin, runMcpServer } from './mcp-config.js';
 import { runOrchestrator, type ConfirmDecision, type RunAgent, type RunSummary } from './orchestrator.js';
 import { loadTemplate } from './prompt.js';
 import { buildQueue } from './queue.js';
@@ -278,6 +278,21 @@ program
       }
       await state.clear();
       process.stdout.write('State cleared.\n');
+    } catch (err) {
+      fail(err);
+    }
+  });
+
+// Lets `npx openproject-agent mcp` (and the MCP Registry) start the server: npx runs the bin
+// named like the package, which is this CLI.
+program
+  .command('mcp')
+  .description('Run the OpenProject MCP server over stdio, as openproject-mcp does (e.g. mcp --doctor).')
+  .argument('[args...]', 'arguments for the server')
+  .allowUnknownOption()
+  .action(async (args: string[]) => {
+    try {
+      process.exitCode = await runMcpServer(args);
     } catch (err) {
       fail(err);
     }

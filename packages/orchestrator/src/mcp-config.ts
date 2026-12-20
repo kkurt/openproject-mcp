@@ -1,4 +1,5 @@
 /** Build the --mcp-config payload that wires our MCP server into spawned Claude Code. */
+import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -53,4 +54,38 @@ export function resolveMcpServerBin(moduleDir: string = dirname(fileURLToPath(im
   const require = createRequire(import.meta.url);
   const indexPath = require.resolve('@openproject-agent/mcp');
   return join(dirname(indexPath), 'bin.js');
+}
+
+/** Starts the server process; node's `spawn` fits, tests pass a fake. */
+export type SpawnServer = (
+  command: string,
+  args: string[],
+  options: { stdio: 'inherit' },
+) => {
+  once(event: 'error', listener: (err: Error) => void): unknown;
+  once(event: 'exit', listener: (code: number | null, signal: NodeJS.Signals | null) => void): unknown;
+};
+
+export interface RunMcpServerOptions {
+  spawn?: SpawnServer;
+  /** Defaults to resolveMcpServerBin(). */
+  serverPath?: string;
+  /** Defaults to the current node. */
+  nodePath?: string;
+}
+
+/**
+ * Run the MCP server in the foreground on this process's stdio, so the MCP client talks to it
+ * directly (`openproject-agent mcp` = `openproject-mcp`). Resolves the server's exit code, 1 when
+ * a signal ended it; rejects when it cannot be started.
+ */
+export function runMcpServer(args: string[], options: RunMcpServerOptions = {}): Promise<number> {
+  const start = options.spawn ?? spawn;
+  const child = start(options.nodePath ?? process.execPath, [options.serverPath ?? resolveMcpServerBin(), ...args], {
+    stdio: 'inherit',
+  });
+  return new Promise((resolve, reject) => {
+    child.once('error', reject);
+    child.once('exit', (code) => resolve(code ?? 1));
+  });
 }

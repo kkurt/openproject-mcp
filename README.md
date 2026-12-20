@@ -84,8 +84,9 @@ claude mcp add openproject -s user -e OPENPROJECT_URL=https://openproject.exampl
 
 On native Windows, npx needs `cmd /c` in front (`-- cmd /c npx -y openproject-agent mcp`);
 the absolute-path registration above is still the recommended form there. Arguments after `mcp`
-go to the server (`npx -y openproject-agent mcp --doctor`). To stay on one version until you
-choose to upgrade, pin it: `npx -y openproject-agent@X.Y.Z mcp`.
+go to the server (`npx -y openproject-agent mcp --doctor`), except `-h` and `-V`, which
+`openproject-agent` answers itself (same version). To stay on one version until you choose to
+upgrade, pin it: `npx -y openproject-agent@X.Y.Z mcp`.
 
 ## Install from source
 
@@ -484,6 +485,25 @@ Every change lists itself under **Unreleased** in the [Changelog](#changelog). B
 
 What changed in each release, newest first. Changes merged but not released yet are under
 **Unreleased**.
+
+### Unreleased
+
+**Fixed**
+- `list_time_entries` refuses a name that matches a group or placeholder user instead of
+  sending its id as a user.
+- Orchestrator board mode: `filters.assignee: "none"` narrows to unassigned cards, and any
+  value other than `"me"` / `"none"` is refused instead of silently ignored (a `--write` run
+  would have processed everyone's cards).
+
+**Changed**
+- Release workflow: a re-run skips a version the MCP Registry already lists and completes a
+  GitHub release left without its tarball or as a draft; an outdated `$schema` in
+  `server.json` fails validation before anything is published.
+- CI cancels superseded runs on pull requests only; every push to `main` keeps its run.
+- `server.json` says that an empty `OPENPROJECT_PROTECTED_TRANSITIONS` protects nothing.
+
+**Docs**
+- `-h` / `-V` after `openproject-agent mcp` are answered by `openproject-agent` itself.
 
 ### 0.4.0 — 2026-12-21
 

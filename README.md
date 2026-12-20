@@ -461,9 +461,10 @@ CI rejects a tag whose files are out of step (`node scripts/sync-version.mjs --c
 The pushed tag runs [`.github/workflows/release.yml`](.github/workflows/release.yml) in two
 jobs. The first, with a read-only token, checks the tag against `package.json`, builds,
 type-checks, tests, lints, bundles and smoke-tests the tarball. The second alone holds the
-publishing rights (GitHub OIDC login, release write) and runs no dependency code: it takes the
-first job's tarball as is, validates [`server.json`](server.json) (an outdated `$schema`, which
-publishing would refuse, fails it), publishes the tarball to npm, creates the GitHub release with
+publishing rights (GitHub OIDC login, release write) and runs no dependency code: it checks that
+the first job's tarball is this tag's package and version (and carries no `publishConfig`),
+validates [`server.json`](server.json) (an outdated `$schema`, which publishing would refuse,
+fails it), publishes the tarball to npm, creates the GitHub release with
 the commits since the previous release as notes, and lists a stable release in the
 [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.kkurt/openproject-agent`
 (`mcp-publisher` is pinned and its signature verified). A failed run can be re-run, the
@@ -499,7 +500,8 @@ What changed in each release, newest first. Changes merged but not released yet 
 **Changed**
 - Release workflow: publishing (npm, GitHub release, MCP Registry) runs in a job of its own, the
   only one with the publishing rights; it installs nothing and publishes the tarball the build job
-  tested. Building and testing run with a read-only token.
+  tested, after checking it is this tag's package and version. Building and testing run with a
+  read-only token.
 
 ### 0.4.1 — 2026-12-21
 

@@ -84,6 +84,10 @@ function makeMockClient(overrides: Record<string, unknown> = {}) {
       ],
     })),
     createWorkPackage: vi.fn(async () => summary),
+    previewWorkPackageCreate: vi.fn(async () => ({
+      customFields: {},
+      validationErrors: [{ field: 'customField2', message: "Risk can't be blank." }],
+    })),
     previewWorkPackageEdit: vi.fn(async () => ({
       workPackageId: 42,
       lockVersion: 3,
@@ -365,7 +369,13 @@ describe('journal / schema / create tools', () => {
       subject: 'Yeni istek',
       dryRun: true,
     });
-    expect(json()).toMatchObject({ dryRun: true, action: 'create_work_package', subject: 'Yeni istek' });
+    expect(mock.previewWorkPackageCreate).toHaveBeenCalledWith('demo', { type: 'Feature', subject: 'Yeni istek' });
+    expect(json()).toMatchObject({
+      dryRun: true,
+      action: 'create_work_package',
+      subject: 'Yeni istek',
+      validationErrors: [{ field: 'customField2' }],
+    });
     expect(mock.createWorkPackage).not.toHaveBeenCalled();
   });
 
@@ -379,6 +389,36 @@ describe('journal / schema / create tools', () => {
     const res = await call(ro.mcpClient, 'create_work_package', { projectId: 'demo', type: 'Bug', subject: 'X' });
     expect(res.isError).toBe(true);
     expect(ro.mock.createWorkPackage).not.toHaveBeenCalled();
+    const preview = await call(ro.mcpClient, 'create_work_package', { projectId: 'demo', type: 'Bug', subject: 'X', dryRun: true });
+    expect(preview.isError).toBe(false);
+    expect(ro.mock.previewWorkPackageCreate).toHaveBeenCalledWith('demo', { type: 'Bug', subject: 'X' });
+  });
+
+  it('create_work_package passes custom fields through', async () => {
+    const { mcpClient, mock } = await harness();
+    await call(mcpClient, 'create_work_package', {
+      projectId: 'demo',
+      type: 'Task',
+      subject: 'X',
+      customFields: { Risk: 'High' },
+    });
+    expect(mock.createWorkPackage).toHaveBeenCalledWith('demo', expect.objectContaining({ customFields: { Risk: 'High' } }));
+  });
+
+  it('create_work_package reports a rejected create readably', async () => {
+    const { mcpClient } = await harness({
+      client: {
+        createWorkPackage: vi.fn(async () => {
+          throw new UnprocessableError('Multiple field constraints have been violated.', 422, {
+            details: [{ message: "Risk can't be blank." }, { message: "Subject can't be blank." }],
+          });
+        }),
+      },
+    });
+    const { isError, text } = await call(mcpClient, 'create_work_package', { projectId: 'demo', type: 'Task', subject: 'X' });
+    expect(isError).toBe(true);
+    expect(text).toContain("Risk can't be blank.");
+    expect(text).toContain("Subject can't be blank.");
   });
 });
 

@@ -228,7 +228,8 @@ fields; by `workPackageId`, or by `projectId` + `type` before creating),
 
 **Write** (each supports a `dryRun` flag and honors global read-only mode):
 `add_comment`, `update_work_package_status`, `start_work_package` (move a WP to the start
-status, default "In progress" — call when you begin work), `create_work_package`,
+status, default "In progress" — call when you begin work), `create_work_package` (custom fields
+too, e.g. a project's required ones; dryRun returns the validation errors OpenProject would raise),
 `update_work_package` (edit subject, description — replace or append — dates, estimate, % done,
 priority, assignee, accountable, parent and custom fields; `null` clears a field; dryRun returns a
 before/after diff plus the validation errors OpenProject would raise; pass `lockVersion` from
@@ -240,6 +241,13 @@ or ids (an array for multi-select):
 
 ```json
 { "workPackageId": 348, "customFields": { "Related": ["MetaSync", "MetaAddIn"] }, "dryRun": true }
+```
+
+When creating, `get_work_package_schema` with `projectId` + `type` shows which fields the project
+requires and the values they accept:
+
+```json
+{ "projectId": "my-project", "type": "Task", "subject": "Add login audit", "customFields": { "Risk": "High" }, "dryRun": true }
 ```
 
 Critical transitions in `protectedTransitions` are refused with a "human approval required"

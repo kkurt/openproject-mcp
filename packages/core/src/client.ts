@@ -42,6 +42,7 @@ import type {
   UserDTO,
   WorkPackageChanges,
   WorkPackageCollectionResult,
+  WorkPackageCreatePreview,
   WorkPackageDetailDTO,
   WorkPackageEditPreview,
   WorkPackageEditResult,
@@ -679,13 +680,16 @@ export class OpenProjectClient {
     return this.updateWorkPackage(id, { _links: { assignee: { href: `/api/v3/users/${userId}` } } });
   }
 
-  /** Create a work package in a project. Resolves type/priority names and "me". */
-  async createWorkPackage(
+  /**
+   * Translate create params into a POST body. Resolves type/priority names and "me"; custom fields
+   * are resolved against the project's create form, which lists the allowed options.
+   */
+  private async buildCreate(
     projectId: string | number,
     params: CreateWorkPackageParams,
-  ): Promise<WorkPackageSummaryDTO> {
+  ): Promise<{ body: Record<string, unknown>; customFields: WorkPackageCreatePreview['customFields'] }> {
     const typeId = (await this.resolveTypeIds([params.type]))[0];
-    const links: Record<string, { href: string }> = {
+    const links: Record<string, { href: string | null } | Array<{ href: string }>> = {
       type: { href: `/api/v3/types/${typeId}` },
     };
     if (params.assignee) {
@@ -699,11 +703,46 @@ export class OpenProjectClient {
     }
     const body: Record<string, unknown> = { subject: params.subject, _links: links };
     if (params.description) body['description'] = { format: 'markdown', raw: params.description };
+    const customFields: WorkPackageCreatePreview['customFields'] = {};
+    if (params.customFields && Object.keys(params.customFields).length > 0) {
+      const form = await this.createForm(projectId, body);
+      const custom = await buildCustomFieldPatch(
+        (form._embedded?.['schema'] ?? {}) as HalResource,
+        {},
+        params.customFields,
+        { resolveUserId: (value) => this.resolveAssigneeId(value) },
+      );
+      Object.assign(body, custom.props);
+      Object.assign(links, custom.links);
+      for (const [key, change] of Object.entries(custom.changes)) customFields[key] = { name: change.name, value: change.to };
+    }
+    return { body, customFields };
+  }
+
+  /** Create a work package in a project (see buildCreate for how params are resolved). */
+  async createWorkPackage(
+    projectId: string | number,
+    params: CreateWorkPackageParams,
+  ): Promise<WorkPackageSummaryDTO> {
+    const { body } = await this.buildCreate(projectId, params);
     const created = await this.http.post<HalResource>(
       `/projects/${encodeURIComponent(String(projectId))}/work_packages`,
       body,
     );
     return map.mapWorkPackageSummary(created, this.baseUrl);
+  }
+
+  /**
+   * The resolved custom fields plus what OpenProject would reject, without creating anything:
+   * the create form validates a body but does not save it.
+   */
+  async previewWorkPackageCreate(
+    projectId: string | number,
+    params: CreateWorkPackageParams,
+  ): Promise<WorkPackageCreatePreview> {
+    const { body, customFields } = await this.buildCreate(projectId, params);
+    const form = await this.createForm(projectId, body);
+    return { customFields, validationErrors: map.mapValidationErrors(form) };
   }
 
   /** Log time against a work package (optional feature; /time_entries). */

@@ -685,6 +685,83 @@ describe('journal / schema / create', () => {
       _links: { type: { href: '/api/v3/types/7' }, assignee: { href: '/api/v3/users/9' } },
     });
   });
+
+  function serveCreate(validationErrors: Record<string, unknown> = {}): {
+    formBodies: Array<Record<string, unknown>>;
+    created: Array<Record<string, unknown>>;
+  } {
+    const formBodies: Array<Record<string, unknown>> = [];
+    const created: Array<Record<string, unknown>> = [];
+    server.use(
+      http.get(`${BASE}/api/v3/types`, () => HttpResponse.json(halCollection([typeHal(1, 'Task')]))),
+      http.post(`${BASE}/api/v3/projects/veri-yonetisim-katalogu/work_packages/form`, async ({ request }) => {
+        formBodies.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json(editFormHal(formSchema, validationErrors));
+      }),
+      http.post(`${BASE}/api/v3/projects/veri-yonetisim-katalogu/work_packages`, async ({ request }) => {
+        created.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json(workPackageHal({ id: 640, subject: 'Süreç 2.1' }));
+      }),
+    );
+    return { formBodies, created };
+  }
+
+  it('createWorkPackage resolves custom fields against the create form', async () => {
+    const { formBodies, created } = serveCreate();
+    const wp = await makeClient().createWorkPackage('veri-yonetisim-katalogu', {
+      type: 'Task',
+      subject: 'Süreç 2.1',
+      customFields: { Risk: 'High', customField4: 3 },
+    });
+    expect(wp.id).toBe(640);
+    expect(formBodies[0]).toMatchObject({ subject: 'Süreç 2.1', _links: { type: { href: '/api/v3/types/1' } } });
+    expect(created).toHaveLength(1);
+    expect(created[0]).toMatchObject({
+      subject: 'Süreç 2.1',
+      customField4: 3,
+      _links: { type: { href: '/api/v3/types/1' }, customField2: { href: '/api/v3/custom_options/6' } },
+    });
+  });
+
+  it('createWorkPackage rejects a disallowed option before creating', async () => {
+    const { created } = serveCreate();
+    await expect(
+      makeClient().createWorkPackage('veri-yonetisim-katalogu', { type: 'Task', subject: 'X', customFields: { Risk: 'Medium' } }),
+    ).rejects.toThrow("'Medium' is not an allowed value for custom field 'Risk'. Allowed: Low, High");
+    expect(created).toHaveLength(0);
+  });
+
+  it('createWorkPackage with empty customFields sends no form request', async () => {
+    const { formBodies, created } = serveCreate();
+    await makeClient().createWorkPackage('veri-yonetisim-katalogu', { type: 'Task', subject: 'X', customFields: {} });
+    expect(formBodies).toHaveLength(0);
+    expect(created).toHaveLength(1);
+  });
+
+  it('previewWorkPackageCreate validates the full body without creating', async () => {
+    const { formBodies, created } = serveCreate({
+      customField2: validationErrorHal('customField2', "Risk can't be blank."),
+    });
+    const preview = await makeClient().previewWorkPackageCreate('veri-yonetisim-katalogu', { type: 'Task', subject: 'Süreç 2.1' });
+    expect(preview).toEqual({
+      customFields: {},
+      validationErrors: [{ field: 'customField2', message: "Risk can't be blank." }],
+    });
+    expect(formBodies.at(-1)).toMatchObject({ subject: 'Süreç 2.1' });
+    expect(created).toHaveLength(0);
+  });
+
+  it('previewWorkPackageCreate sends the resolved custom fields to the form', async () => {
+    const { formBodies, created } = serveCreate();
+    const preview = await makeClient().previewWorkPackageCreate('veri-yonetisim-katalogu', {
+      type: 'Task',
+      subject: 'Süreç 2.1',
+      customFields: { Risk: 'High' },
+    });
+    expect(preview.customFields).toEqual({ customField2: { name: 'Risk', value: 'High' } });
+    expect(formBodies.at(-1)).toMatchObject({ _links: { customField2: { href: '/api/v3/custom_options/6' } } });
+    expect(created).toHaveLength(0);
+  });
 });
 
 describe('boards', () => {

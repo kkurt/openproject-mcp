@@ -118,6 +118,16 @@ export interface CreateWorkPackageParams {
   priority?: string;
   /** Parent work package id. */
   parentId?: number;
+  /** Custom field values keyed by customField<N> or display name; list fields take option names or ids. */
+  customFields?: Record<string, CustomFieldInput>;
+}
+
+/** What creating a work package would send and what OpenProject would reject, without creating it. */
+export interface WorkPackageCreatePreview {
+  /** The resolved custom fields by key: display name and the value as given (option titles for list fields). */
+  customFields: Record<string, { name: string; value: unknown }>;
+  /** What OpenProject would reject if the work package were created; empty when it would be accepted. */
+  validationErrors: ValidationErrorDTO[];
 }
 
 /** Fields an edit can change. Omitted fields are left as-is; null clears a field. */

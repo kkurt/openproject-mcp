@@ -1,7 +1,12 @@
 /** Write MCP tools. Every tool honors `dryRun` and the global read-only mode. */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { OpenProjectError, type UpdateWorkPackageParams, type WorkPackageChanges } from '@openproject-agent/core';
+import {
+  OpenProjectError,
+  type CreateWorkPackageParams,
+  type UpdateWorkPackageParams,
+  type WorkPackageChanges,
+} from '@openproject-agent/core';
 import { z } from 'zod';
 import { errorResult, isProtectedTransition, jsonResult, type ToolContext } from './context.js';
 
@@ -165,7 +170,10 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
       title: 'Create work package',
       description:
         'Create a new work package (e.g. capture a requirement or bug from a conversation). ' +
-        'Resolves type/priority names and "me" as assignee. Honors dryRun and global read-only mode.',
+        'Resolves type/priority names and "me" as assignee. If the project has required custom fields, pass ' +
+        'them in customFields; get_work_package_schema with projectId + type lists the required fields and ' +
+        'their allowedValues. dryRun validates with OpenProject without creating and returns its ' +
+        'validationErrors. Honors global read-only mode.',
       inputSchema: {
         projectId: z.string().describe('Project id or identifier.'),
         type: z.string().describe('Type name or id, e.g. "Bug", "Feature", "Task".'),
@@ -174,23 +182,37 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
         assignee: z.string().optional().describe('"me" or a numeric user id.'),
         priority: z.string().optional().describe('Priority name or id.'),
         parentId: z.number().int().positive().optional().describe('Parent work package id.'),
+        customFields: z
+          .record(z.string(), customFieldValue)
+          .optional()
+          .describe(
+            'Custom field values keyed by customField<N> or display name. List fields take option names or ids, ' +
+              'as an array for multi-select.',
+          ),
         dryRun: z.boolean().optional(),
       },
     },
-    async ({ projectId, type, subject, description, assignee, priority, parentId, dryRun }) => {
-      if (dryRun) {
-        return jsonResult({ dryRun: true, action: 'create_work_package', projectId, type, subject, description, assignee, priority, parentId });
-      }
-      if (ctx.readOnly) return errorResult(READ_ONLY_MSG);
-      const created = await ctx.client.createWorkPackage(projectId, {
+    async ({ projectId, type, subject, description, assignee, priority, parentId, customFields, dryRun }) => {
+      const params: CreateWorkPackageParams = {
         type,
         subject,
         ...(description ? { description } : {}),
         ...(assignee ? { assignee } : {}),
         ...(priority ? { priority } : {}),
         ...(parentId != null ? { parentId } : {}),
-      });
-      return jsonResult({ ok: true, workPackage: created });
+        ...(customFields ? { customFields } : {}),
+      };
+      try {
+        if (dryRun) {
+          const preview = await ctx.client.previewWorkPackageCreate(projectId, params);
+          return jsonResult({ dryRun: true, action: 'create_work_package', projectId, ...params, ...preview });
+        }
+        if (ctx.readOnly) return errorResult(READ_ONLY_MSG);
+        return jsonResult({ ok: true, workPackage: await ctx.client.createWorkPackage(projectId, params) });
+      } catch (err) {
+        if (err instanceof OpenProjectError) return errorResult(describeApiError(err));
+        throw err;
+      }
     },
   );
 

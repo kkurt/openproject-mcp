@@ -441,7 +441,7 @@ Every change lists itself under **Unreleased** in the [Changelog](#changelog). B
 What changed in each release, newest first. Changes merged but not released yet are under
 **Unreleased**.
 
-### Unreleased
+### 0.2.2 — 2026-12-20
 
 **Fixed**
 - Writes (creating a work package, adding a comment, logging time, updating a work package) are

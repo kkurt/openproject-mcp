@@ -149,4 +149,12 @@ describe('mapAttachment', () => {
       downloadUrl: 'https://op.test/api/v3/attachments/5/content',
     });
   });
+
+  it('does not repeat the sub-path of an OpenProject served under one', () => {
+    // OpenProject puts its sub-path in every href.
+    const attHal = { id: 5, _links: { downloadLocation: { href: '/openproject/api/v3/attachments/5/content' } } };
+    expect(mapAttachment(attHal, 'https://op.test/openproject').downloadUrl).toBe(
+      'https://op.test/openproject/api/v3/attachments/5/content',
+    );
+  });
 });

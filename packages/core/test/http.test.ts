@@ -128,6 +128,43 @@ describe('HttpClient retry/backoff', () => {
   });
 });
 
+describe('HttpClient.getBinaryByHref', () => {
+  it('sends the API key only to the OpenProject origin', async () => {
+    const seen: Record<string, string | null> = {};
+    const record =
+      (name: string) =>
+      ({ request }: { request: Request }): Response => {
+        seen[name] = request.headers.get('authorization');
+        return new HttpResponse(new Uint8Array([1]));
+      };
+    server.use(
+      http.get(`${BASE}/api/v3/attachments/1/content`, record('relative')),
+      http.get(`${BASE}/api/v3/attachments/2/content`, record('absolute')),
+      http.get('https://files.example/bucket/3', record('otherOrigin')),
+    );
+    const client = makeClient();
+    await client.getBinaryByHref('/api/v3/attachments/1/content');
+    await client.getBinaryByHref(`${BASE}/api/v3/attachments/2/content`);
+    await client.getBinaryByHref('https://files.example/bucket/3?X-Amz-Signature=abc');
+    const auth = `Basic ${Buffer.from('apikey:secret').toString('base64')}`;
+    expect(seen).toEqual({ relative: auth, absolute: auth, otherOrigin: null });
+  });
+
+  it('resolves the hrefs of an OpenProject served under a sub-path', async () => {
+    let hits = 0;
+    server.use(
+      http.get(`${BASE}/openproject/api/v3/attachments/1/content`, () => {
+        hits += 1;
+        return new HttpResponse(new Uint8Array([1, 2]));
+      }),
+    );
+    const client = makeClient({ url: `${BASE}/openproject/` });
+    const bin = await client.getBinaryByHref('/openproject/api/v3/attachments/1/content');
+    expect(bin.data.length).toBe(2);
+    expect(hits).toBe(1);
+  });
+});
+
 describe('HttpClient write retries', () => {
   const NOTE = /may have reached OpenProject/;
 

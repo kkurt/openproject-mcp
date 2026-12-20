@@ -22,6 +22,7 @@ import type {
   WorkPackageSchemaDTO,
   WorkPackageSummaryDTO,
 } from './types.js';
+import { resolveHref } from './http.js';
 
 // --- link helpers -----------------------------------------------------------
 
@@ -47,9 +48,7 @@ export function idFromHref(href: string | null | undefined): number | null {
 }
 
 function absolutize(baseUrl: string, href: string | null): string | null {
-  if (!href) return null;
-  if (/^https?:\/\//i.test(href)) return href;
-  return `${baseUrl}${href.startsWith('/') ? '' : '/'}${href}`;
+  return href ? resolveHref(baseUrl, href) : null;
 }
 
 function raw(value: unknown): string | null {

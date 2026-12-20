@@ -49,6 +49,15 @@ const UNCONFIRMED_WRITE_NOTE =
 
 const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
+/**
+ * Absolute URL of a HAL href. Host-relative hrefs already carry the sub-path of an
+ * OpenProject served under one (`/openproject/api/v3/...`), so they replace the
+ * base URL's path instead of being appended to it.
+ */
+export function resolveHref(baseUrl: string, href: string): string {
+  return new URL(href, `${baseUrl.replace(/\/+$/, '')}/`).toString();
+}
+
 /** Parse a `Retry-After` header (seconds or HTTP-date) into ms, or undefined. */
 export function parseRetryAfter(headerValue: string | null, now: number = Date.now()): number | undefined {
   if (!headerValue) return undefined;
@@ -166,13 +175,16 @@ export class HttpClient {
     throw lastError ?? new OpenProjectError('request failed after retries', 0);
   }
 
-  /** Download binary content from a HAL href (absolute or host-relative), following redirects. */
+  /**
+   * Download binary content from a HAL href (absolute or host-relative), following redirects.
+   * The API key goes only to the OpenProject origin: another origin (e.g. a signed storage
+   * URL) is fetched without it, and fetch drops it on a redirect to another origin.
+   */
   async getBinaryByHref(href: string): Promise<{ contentType: string | null; data: Buffer }> {
-    const url = /^https?:\/\//i.test(href) ? href : `${this.baseUrl}${href.startsWith('/') ? '' : '/'}${href}`;
-    const res = await this.doFetch(url, {
-      method: 'GET',
-      headers: { Authorization: this.authHeader, Accept: '*/*' },
-    });
+    const url = resolveHref(this.baseUrl, href);
+    const headers: Record<string, string> = { Accept: '*/*' };
+    if (new URL(url).origin === new URL(this.baseUrl).origin) headers['Authorization'] = this.authHeader;
+    const res = await this.doFetch(url, { method: 'GET', headers });
     if (!res.ok) throw errorFromResponse(res.status, await this.readErrorBody(res));
     const data = Buffer.from(await res.arrayBuffer());
     return { contentType: res.headers.get('content-type'), data };

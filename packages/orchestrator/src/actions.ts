@@ -105,7 +105,7 @@ export async function finalize(
     try {
       await client.addComment(wp.id, comment);
     } catch (err) {
-      // An API failure may still have posted the comment (writes are not resent):
+      // An API failure may still have posted the comment (a write that may have reached OpenProject is not resent):
       // leave the status alone and let a person check, instead of aborting the run.
       if (!(err instanceof OpenProjectError)) throw err;
       ctx.logger.warn(`Could not confirm the result comment on WP ${wp.id}: ${err.message}`);

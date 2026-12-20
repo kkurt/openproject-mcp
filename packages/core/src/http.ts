@@ -6,7 +6,8 @@
  *  - Typed errors for every non-2xx response (see ./errors).
  *  - Exponential-backoff retry, honoring `Retry-After`: 429 for every request;
  *    5xx and network errors only for idempotent requests (GET, or `idempotent: true`),
- *    because a write that failed that way may already have been applied.
+ *    because a write that failed that way may already have been applied. A network error
+ *    raised before the request left this machine (DNS, connect) is retried for every request.
  *    `sleep` is injectable so tests stay fast/deterministic.
  *
  * The API key lives only inside the Authorization header and is never logged.
@@ -24,7 +25,10 @@ export interface HttpClientOptions {
   fetchImpl?: FetchLike;
   /** Override the delay function (tests). Defaults to real setTimeout. */
   sleep?: (ms: number) => Promise<void>;
-  /** Max retry attempts for 429 (any request) and 5xx/network errors (idempotent requests only). Default 3. */
+  /**
+   * Max retry attempts for 429 and for a request that never left this machine (any request), and for
+   * other 5xx/network errors (idempotent requests only). Default 3.
+   */
   maxRetries?: number;
   /** Base backoff delay in ms (grows as base * 2^attempt). Default 500. */
   backoffBaseMs?: number;
@@ -37,15 +41,31 @@ export interface RequestOptions {
   body?: unknown;
   headers?: Record<string, string>;
   /**
-   * Safe to send again after a 5xx or a network failure (a second send changes
-   * nothing more than the first). Defaults to true for GET, false otherwise.
+   * Safe to send again after a 5xx or a network failure that may have reached OpenProject (a second
+   * send changes nothing more than the first). Defaults to true for GET, false otherwise.
    */
   idempotent?: boolean;
 }
 
-/** Appended to a write that failed with a 5xx or a network error: it was not resent. */
+/** Appended to a write that failed with a 5xx, or a network error after it may have left: it was not resent. */
 const UNCONFIRMED_WRITE_NOTE =
   'The request may have reached OpenProject: check whether the change was applied before retrying.';
+
+/**
+ * Whether a fetch failure happened before any of the request left this machine: the DNS lookup or the
+ * TCP connect failed, or the connect timed out. fetch puts the socket error in `cause`; when every
+ * address of a host is tried (happy eyeballs), each attempt is in an AggregateError and all must qualify.
+ */
+function neverSent(err: unknown): boolean {
+  const beforeSending = (e: unknown): boolean => {
+    const { syscall, code } = (e ?? {}) as { syscall?: unknown; code?: unknown };
+    return syscall === 'connect' || syscall === 'getaddrinfo' || code === 'UND_ERR_CONNECT_TIMEOUT';
+  };
+  const cause = (err as { cause?: unknown } | null)?.cause;
+  const attempts = (cause as { errors?: unknown } | null)?.errors;
+  if (Array.isArray(attempts)) return attempts.length > 0 && attempts.every(beforeSending);
+  return beforeSending(cause);
+}
 
 const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -148,9 +168,9 @@ export class HttpClient {
       headers['Content-Type'] = 'application/json';
       init.body = JSON.stringify(options.body);
     }
-    // A 429 is answered before anything is done, so every request may be resent.
-    // After a 5xx or a network failure a write may already have been applied:
-    // only idempotent requests are resent, and a write's error says it may have landed.
+    // A 429 is answered before anything is done, and a request that never left this machine did
+    // nothing at all, so both may be resent. After a 5xx or any other network failure a write may
+    // already have been applied: only idempotent requests are resent, and a write's error says so.
     const idempotent = options.idempotent ?? method === 'GET';
     const note = idempotent ? undefined : UNCONFIRMED_WRITE_NOTE;
 
@@ -160,8 +180,12 @@ export class HttpClient {
       try {
         res = await this.doFetch(url, init);
       } catch (err) {
-        lastError = new NetworkError((err as Error)?.message || 'network request failed', 0, { cause: err, note });
-        if (idempotent && attempt < this.maxRetries) {
+        const unsent = neverSent(err);
+        lastError = new NetworkError((err as Error)?.message || 'network request failed', 0, {
+          cause: err,
+          note: unsent ? undefined : note,
+        });
+        if ((idempotent || unsent) && attempt < this.maxRetries) {
           await this.sleep(this.backoff(attempt));
           continue;
         }

@@ -246,4 +246,69 @@ describe('HttpClient write retries', () => {
     expect(await client.post('/work_packages/1/form', {}, { idempotent: true })).toEqual({ ok: true });
     expect(calls).toBe(2);
   });
+
+  // Fetch failures in the shapes Node 22 and 26 produce (measured): the socket-level error is the cause.
+  const fetchFailed = (cause: unknown): TypeError => new TypeError('fetch failed', { cause });
+  const errno = (code: string, syscall: string): Error =>
+    Object.assign(new Error(`${syscall} ${code}`), { code, syscall });
+  const refused = (): Error => errno('ECONNREFUSED', 'connect');
+  const undiciError = (message: string, code: string): Error => Object.assign(new Error(message), { code });
+
+  it.each([
+    ['connection refused', () => fetchFailed(refused())],
+    ['DNS lookup failed', () => fetchFailed(errno('ENOTFOUND', 'getaddrinfo'))],
+    ['connect timeout', () => fetchFailed(undiciError('Connect Timeout Error', 'UND_ERR_CONNECT_TIMEOUT'))],
+    ['every address refused', () => fetchFailed(new AggregateError([refused(), refused()]))],
+  ])('resends a write that never left this machine (%s)', async (_label, failure) => {
+    let calls = 0;
+    const fetchImpl = vi.fn(async () => {
+      calls += 1;
+      if (calls < 3) throw failure();
+      return new Response('{"ok":true}');
+    });
+    const sleep = vi.fn(async (_ms: number) => {});
+    expect(await makeClient({ fetchImpl, sleep }).post('/time_entries', {})).toEqual({ ok: true });
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(sleep.mock.calls.map((c) => c[0])).toEqual([500, 1000]);
+  });
+
+  it('gives up on a write that never left this machine after the retries, without the note', async () => {
+    const fetchImpl = vi.fn(async () => {
+      throw fetchFailed(refused());
+    });
+    const client = makeClient({ fetchImpl, sleep: async () => {}, maxRetries: 2 });
+    const err = (await client.post('/time_entries', {}).catch((e) => e)) as NetworkError;
+    expect(err).toBeInstanceOf(NetworkError);
+    expect(err.message).toBe('fetch failed');
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    ['connection reset', () => fetchFailed(errno('ECONNRESET', 'read'))],
+    ['socket closed', () => fetchFailed(undiciError('other side closed', 'UND_ERR_SOCKET'))],
+    ['request timed out', () => new DOMException('This operation was aborted', 'AbortError')],
+    ['not every address refused', () => fetchFailed(new AggregateError([refused(), errno('ECONNRESET', 'read')]))],
+  ])('does not resend a write that may have been sent (%s), and keeps the note', async (_label, failure) => {
+    const fetchImpl = vi.fn(async () => {
+      throw failure();
+    });
+    const sleep = vi.fn(async (_ms: number) => {});
+    const err = (await makeClient({ fetchImpl, sleep }).post('/time_entries', {}).catch((e) => e)) as NetworkError;
+    expect(err).toBeInstanceOf(NetworkError);
+    expect(err.message).toMatch(NOTE);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it('stops resending a write once an attempt may have been sent', async () => {
+    const failures = [fetchFailed(refused()), fetchFailed(errno('ECONNRESET', 'read'))];
+    const fetchImpl = vi.fn(async () => {
+      throw failures.shift() ?? new Error('sent more often than expected');
+    });
+    const client = makeClient({ fetchImpl, sleep: async () => {} });
+    const err = (await client.post('/time_entries', {}).catch((e) => e)) as NetworkError;
+    expect(err).toBeInstanceOf(NetworkError);
+    expect(err.message).toMatch(NOTE);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
 });

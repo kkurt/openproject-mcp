@@ -486,6 +486,14 @@ Every change lists itself under **Unreleased** in the [Changelog](#changelog). B
 What changed in each release, newest first. Changes merged but not released yet are under
 **Unreleased**.
 
+### Unreleased
+
+**Fixed**
+- A write (creating a work package, commenting, logging time, updating) that fails before it
+  leaves your machine — the OpenProject host cannot be resolved, refuses the connection or does
+  not answer the connect — is now retried like a read, and its error no longer says the change may
+  have been applied. A write that may have reached OpenProject is still not sent again.
+
 ### 0.4.1 — 2026-12-21
 
 **Fixed**

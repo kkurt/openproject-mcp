@@ -171,3 +171,25 @@ export function relationHal(id: number, type: string, reverseType: string, fromI
     },
   };
 }
+
+/** A time entry as `/time_entries` returns it on OpenProject 18 (the work package is the `entity`). */
+export function timeEntryHal(id: number, overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  const { _links: linkOverrides, ...rest } = overrides as { _links?: Record<string, unknown> };
+  return {
+    _type: 'TimeEntry',
+    id,
+    comment: { format: 'plain', raw: 'Investigated the crash', html: '<p>Investigated the crash</p>' },
+    spentOn: '2026-12-18',
+    hours: 'PT1H30M',
+    ongoing: false,
+    _links: {
+      self: { href: `/api/v3/time_entries/${id}` },
+      project: { href: '/api/v3/projects/3', title: 'Demo Project' },
+      entity: { href: '/api/v3/work_packages/42', title: 'Fix the login crash' },
+      user: { href: '/api/v3/users/5', title: 'Alice' },
+      activity: { href: '/api/v3/time_entries/activities/1', title: 'Development' },
+      ...linkOverrides,
+    },
+    ...rest,
+  };
+}

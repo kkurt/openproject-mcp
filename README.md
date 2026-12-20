@@ -237,6 +237,8 @@ performs a live auth + project-listing round-trip, and ends with a one-line fix 
 `list_assignees` (who can be assigned work packages in a project: id, name, type),
 `list_sprints` (a project's sprints with status and dates; OpenProject 18 or later),
 `list_versions` (the versions a project can use, its own and shared ones, with status and dates),
+`list_time_entries` (time logged, newest first, by project, work package, user — `"me"`, an id, or a
+name with `projectId` — and date range `spentAfter` / `spentBefore`; `hoursOnPage` sums the page),
 `get_journal` (full change history incl. "Status changed from X to Y" lines),
 `get_work_package_schema` (field types, required/writable, the allowed values of list fields, custom
 fields; by `workPackageId`, or by `projectId` + `type` before creating),
@@ -496,6 +498,8 @@ What changed in each release, newest first. Changes merged but not released yet 
 - `create_relation`: relate two work packages (blocks, precedes/follows with `lag`, relates,
   partof, …); dryRun shows both work packages, whether you may add relations and the relations
   already between them, without writing.
+- `list_time_entries`: time logged, newest first, filtered by project, work package, user and
+  date range, with decimal hours and `hoursOnPage` (the sum of the returned page).
 
 **Fixed**
 - Relations read from the other end now show the reverse type: the work package that is blocked

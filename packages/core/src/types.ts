@@ -349,6 +349,30 @@ export interface WorkPackageCollectionResult {
   offset: number;
 }
 
+/** Time logged by someone, on a day, against a work package. */
+export interface TimeEntryDTO {
+  id: number;
+  /** YYYY-MM-DD. */
+  spentOn: string | null;
+  /** Decimal hours; null while a timer is still running. */
+  hours: number | null;
+  comment: string | null;
+  user: string | null;
+  userId: number | null;
+  workPackageId: number | null;
+  workPackageSubject: string | null;
+  project: string | null;
+  activity: string | null;
+}
+
+export interface TimeEntryCollectionResult {
+  elements: TimeEntryDTO[];
+  total: number;
+  count: number;
+  pageSize: number;
+  offset: number;
+}
+
 /** One column of a (status-based) board, backed by a saved query. */
 export interface BoardColumnDTO {
   name: string;

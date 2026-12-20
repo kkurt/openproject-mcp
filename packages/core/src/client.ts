@@ -45,6 +45,7 @@ import type {
   SprintDTO,
   StatusDTO,
   StatusTransitionDTO,
+  TimeEntryCollectionResult,
   TypeDTO,
   UpdateWorkPackageParams,
   UserDTO,
@@ -137,6 +138,26 @@ function assertRelationValid(id: number, params: CreateRelationParams): void {
     throw new UnprocessableError(`lag applies to precedes and follows relations only, not to ${params.type}.`, 422);
   }
 }
+
+export interface ListTimeEntriesParams {
+  /** Project id or identifier. */
+  projectId?: string | number;
+  workPackageId?: number;
+  /** "me", a numeric user id, or (with projectId) an exact name or login of one of the project's assignees. */
+  user?: string;
+  /** YYYY-MM-DD; entries spent on or after it. */
+  spentAfter?: string;
+  /** YYYY-MM-DD; entries spent on or before it. */
+  spentBefore?: string;
+  pageSize?: number;
+  /** 1-based page offset. Default 1. */
+  offset?: number;
+}
+
+const TIME_ENTRY_SORT: SortBy = [
+  ['spent_on', 'desc'],
+  ['id', 'desc'],
+];
 
 const DEFAULT_SORT: SortBy = [
   ['priority', 'desc'],
@@ -1008,6 +1029,60 @@ export class OpenProjectClient {
       canAddRelation: map.linkHref(wp, 'addRelation') !== null,
       existing: relations.filter((r) => r.targetId === params.targetId),
     };
+  }
+
+  /** Time entries this user may see, newest first. */
+  async listTimeEntries(params: ListTimeEntriesParams = {}): Promise<TimeEntryCollectionResult> {
+    const query = {
+      filters: serializeFilters(await this.buildTimeEntryFilters(params)),
+      sortBy: serializeSortBy(TIME_ENTRY_SORT),
+      pageSize: params.pageSize ?? 50,
+      offset: params.offset ?? 1,
+    };
+    const col = await this.http.get<HalCollection>('/time_entries', { query });
+    return {
+      elements: (col._embedded?.elements ?? []).map(map.mapTimeEntry),
+      total: col.total,
+      count: col.count,
+      pageSize: col.pageSize,
+      offset: col.offset,
+    };
+  }
+
+  private async buildTimeEntryFilters(params: ListTimeEntriesParams): Promise<Filter[]> {
+    const filters: Filter[] = [];
+    if (params.projectId !== undefined) {
+      // The filter takes the numeric project id only: an identifier is a 400.
+      const projectId = isNumericId(String(params.projectId))
+        ? String(params.projectId)
+        : String((await this.getProject(params.projectId)).id);
+      filters.push({ project_id: { operator: '=', values: [projectId] } });
+    }
+    if (params.workPackageId !== undefined) {
+      // OpenProject 18 dropped the work_package filter for the polymorphic entity.
+      filters.push({ entity_type: { operator: '=', values: ['WorkPackage'] } });
+      filters.push({ entity_id: { operator: '=', values: [String(params.workPackageId)] } });
+    }
+    if (params.user) {
+      filters.push({ user_id: { operator: '=', values: [await this.timeEntryUserId(params.user, params.projectId)] } });
+    }
+    if (params.spentAfter || params.spentBefore) {
+      filters.push({ spent_on: { operator: '<>d', values: [params.spentAfter ?? '', params.spentBefore ?? ''] } });
+    }
+    return filters;
+  }
+
+  /** "me" and ids go to the filter as they are; a name is looked up among the project's assignees. */
+  private async timeEntryUserId(user: string, projectId: string | number | undefined): Promise<string> {
+    if (user.toLowerCase() === 'me') return 'me';
+    if (isNumericId(user)) return user;
+    if (projectId === undefined) {
+      throw new UnprocessableError(
+        `Pass projectId to look up user '${user}' by name, or pass "me" or a numeric user id.`,
+        422,
+      );
+    }
+    return String((await this.resolveAssignee(user, projectId)).id);
   }
 
   /** Log time against a work package (optional feature; /time_entries). */

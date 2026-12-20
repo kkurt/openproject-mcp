@@ -5,6 +5,7 @@ import {
   mapAttachment,
   mapComment,
   mapRelation,
+  mapTimeEntry,
   mapWorkPackageDetail,
   mapWorkPackageSummary,
 } from '@openproject-agent/core';
@@ -206,5 +207,34 @@ describe('mapRelation direction', () => {
       description: null,
     });
     expect(mapRelation(relationHal, 42).type).toBe('blocks');
+  });
+});
+
+describe('mapTimeEntry', () => {
+  it('reads the work package from the older workPackage link, and an ongoing timer has no hours', () => {
+    const hal = {
+      _type: 'TimeEntry',
+      id: 4,
+      comment: { format: 'plain', raw: '' },
+      spentOn: '2026-12-19',
+      hours: null,
+      ongoing: true,
+      _links: {
+        workPackage: { href: '/api/v3/work_packages/77', title: 'Old style' },
+        user: { href: '/api/v3/users/5', title: 'Alice' },
+      },
+    };
+    expect(mapTimeEntry(hal)).toEqual({
+      id: 4,
+      spentOn: '2026-12-19',
+      hours: null,
+      comment: null,
+      user: 'Alice',
+      userId: 5,
+      workPackageId: 77,
+      workPackageSubject: 'Old style',
+      project: null,
+      activity: null,
+    });
   });
 });

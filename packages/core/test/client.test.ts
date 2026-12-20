@@ -12,6 +12,7 @@ import {
   relationHal,
   sprintHal,
   statusHal,
+  timeEntryHal,
   typeHal,
   userHal,
   validationErrorHal,
@@ -1264,5 +1265,95 @@ describe('relations', () => {
       http.get(`${BASE}/api/v3/work_packages/42/relations`, () => HttpResponse.json(halCollection([]))),
     );
     expect((await makeClient().previewRelation(42, { type: 'relates', targetId: 50 })).canAddRelation).toBe(false);
+  });
+});
+
+describe('time entries', () => {
+  const queryOf = (url: string) => {
+    const params = new URL(url).searchParams;
+    return {
+      filters: JSON.parse(params.get('filters') ?? '[]') as unknown[],
+      sortBy: JSON.parse(params.get('sortBy') ?? '[]') as unknown[],
+      pageSize: params.get('pageSize'),
+      offset: params.get('offset'),
+    };
+  };
+
+  it('listTimeEntries filters by project, work package, user and spent-on range, newest first', async () => {
+    const seen: Array<ReturnType<typeof queryOf>> = [];
+    server.use(
+      http.get(`${BASE}/api/v3/projects/demo`, () => HttpResponse.json({ _type: 'Project', id: 3, identifier: 'demo', name: 'Demo' })),
+      http.get(`${BASE}/api/v3/time_entries`, ({ request }) => {
+        seen.push(queryOf(request.url));
+        return HttpResponse.json(halCollection([timeEntryHal(9)], { total: 1, count: 1, pageSize: 50, offset: 1 }));
+      }),
+    );
+    const page = await makeClient().listTimeEntries({
+      projectId: 'demo',
+      workPackageId: 42,
+      user: 'me',
+      spentAfter: '2026-12-01',
+      spentBefore: '2026-12-31',
+    });
+    expect(seen[0]).toEqual({
+      filters: [
+        { project_id: { operator: '=', values: ['3'] } },
+        { entity_type: { operator: '=', values: ['WorkPackage'] } },
+        { entity_id: { operator: '=', values: ['42'] } },
+        { user_id: { operator: '=', values: ['me'] } },
+        { spent_on: { operator: '<>d', values: ['2026-12-01', '2026-12-31'] } },
+      ],
+      sortBy: [
+        ['spent_on', 'desc'],
+        ['id', 'desc'],
+      ],
+      pageSize: '50',
+      offset: '1',
+    });
+    expect(page).toEqual({
+      total: 1,
+      count: 1,
+      pageSize: 50,
+      offset: 1,
+      elements: [
+        {
+          id: 9,
+          spentOn: '2026-12-18',
+          hours: 1.5,
+          comment: 'Investigated the crash',
+          user: 'Alice',
+          userId: 5,
+          workPackageId: 42,
+          workPackageSubject: 'Fix the login crash',
+          project: 'Demo Project',
+          activity: 'Development',
+        },
+      ],
+    });
+  });
+
+  it("a numeric project needs no lookup, a range may be open, and a user name is found among the project's assignees", async () => {
+    const seen: unknown[][] = [];
+    server.use(
+      http.get(`${BASE}/api/v3/projects/3/available_assignees`, () =>
+        HttpResponse.json(halCollection([userHal(7, 'Ayşe Demir', 'ayse')])),
+      ),
+      http.get(`${BASE}/api/v3/time_entries`, ({ request }) => {
+        seen.push(queryOf(request.url).filters);
+        return HttpResponse.json(halCollection([]));
+      }),
+    );
+    await makeClient().listTimeEntries({ projectId: 3, user: 'ayşe demir', spentAfter: '2026-12-01', pageSize: 20, offset: 2 });
+    expect(seen[0]).toEqual([
+      { project_id: { operator: '=', values: ['3'] } },
+      { user_id: { operator: '=', values: ['7'] } },
+      { spent_on: { operator: '<>d', values: ['2026-12-01', ''] } },
+    ]);
+  });
+
+  it('a user name without a project is refused before any request', async () => {
+    await expect(makeClient().listTimeEntries({ user: 'Ayşe Demir' })).rejects.toThrow(
+      "Pass projectId to look up user 'Ayşe Demir' by name, or pass \"me\" or a numeric user id.",
+    );
   });
 });

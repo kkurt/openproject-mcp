@@ -17,6 +17,7 @@ import type {
   SchemaFieldDTO,
   SprintDTO,
   StatusDTO,
+  TimeEntryDTO,
   TypeDTO,
   UserDTO,
   ValidationErrorDTO,
@@ -276,6 +277,24 @@ export function mapVersion(hal: HalResource): VersionDTO {
     status: str(hal['status']),
     startDate: str(hal['startDate']),
     endDate: str(hal['endDate']),
+  };
+}
+
+/** A time entry; OpenProject 18 links the work package as `entity`, older versions as `workPackage`. */
+export function mapTimeEntry(hal: HalResource): TimeEntryDTO {
+  const entity = linkHref(hal, 'entity');
+  const wpKey = entity && /\/work_packages\/\d+$/.test(entity) ? 'entity' : 'workPackage';
+  return {
+    id: hal.id ?? idFromHref(linkHref(hal, 'self')) ?? 0,
+    spentOn: str(hal['spentOn']),
+    hours: iso8601ToHours(hal['hours']),
+    comment: raw(hal['comment']) || null,
+    user: linkTitle(hal, 'user'),
+    userId: idFromHref(linkHref(hal, 'user')),
+    workPackageId: idFromHref(linkHref(hal, wpKey)),
+    workPackageSubject: linkTitle(hal, wpKey),
+    project: linkTitle(hal, 'project'),
+    activity: linkTitle(hal, 'activity'),
   };
 }
 

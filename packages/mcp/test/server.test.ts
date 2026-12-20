@@ -115,6 +115,16 @@ function makeMockClient(overrides: Record<string, unknown> = {}) {
       canAddRelation: true,
       existing: [],
     })),
+    listTimeEntries: vi.fn(async () => ({
+      total: 3,
+      count: 2,
+      pageSize: 2,
+      offset: 1,
+      elements: [
+        { id: 9, spentOn: '2026-12-18', hours: 1.5, comment: null, user: 'Alice', userId: 5, workPackageId: 42, workPackageSubject: 'Fix', project: 'Demo', activity: null },
+        { id: 8, spentOn: '2026-12-17', hours: 2.25, comment: null, user: 'Alice', userId: 5, workPackageId: 42, workPackageSubject: 'Fix', project: 'Demo', activity: null },
+      ],
+    })),
     ...overrides,
   };
 }
@@ -179,6 +189,7 @@ describe('tool registration', () => {
         'list_projects',
         'list_sprints',
         'list_statuses',
+        'list_time_entries',
         'list_types',
         'list_versions',
         'list_work_packages',
@@ -764,5 +775,40 @@ describe('create_relation', () => {
     const bad = await call(mcpClient, 'create_relation', { workPackageId: 42, type: 'parent', targetId: 50 });
     expect(bad.isError).toBe(true);
     expect(refuse).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('list_time_entries', () => {
+  it('passes the filters and paging, and sums the hours on the page', async () => {
+    const { mcpClient, mock } = await harness();
+    const { json } = await call(mcpClient, 'list_time_entries', {
+      projectId: 'demo',
+      workPackageId: 42,
+      user: 'me',
+      spentAfter: '2026-12-01',
+      spentBefore: '2026-12-31',
+      limit: 2,
+      offset: 1,
+    });
+    expect(json()).toMatchObject({ total: 3, count: 2, offset: 1, pageSize: 2, hoursOnPage: 3.75 });
+    expect((json()['timeEntries'] as unknown[]).length).toBe(2);
+    expect(mock.listTimeEntries).toHaveBeenCalledWith({
+      projectId: 'demo',
+      workPackageId: 42,
+      user: 'me',
+      spentAfter: '2026-12-01',
+      spentBefore: '2026-12-31',
+      pageSize: 2,
+      offset: 1,
+    });
+  });
+
+  it('rejects spentAfter later than spentBefore and a malformed date', async () => {
+    const { mcpClient, mock } = await harness();
+    const res = await call(mcpClient, 'list_time_entries', { spentAfter: '2026-12-31', spentBefore: '2026-12-01' });
+    expect(res.isError).toBe(true);
+    expect(res.text).toBe('spentAfter (2026-12-31) is later than spentBefore (2026-12-01).');
+    expect((await call(mcpClient, 'list_time_entries', { spentAfter: '31.12.2026' })).isError).toBe(true);
+    expect(mock.listTimeEntries).not.toHaveBeenCalled();
   });
 });

@@ -77,10 +77,16 @@ function toParams(args: {
 }
 
 /** A range that ends before it starts matches nothing: say so instead of listing nothing. */
+function rangeError(
+  after: string | undefined,
+  before: string | undefined,
+  [afterName, beforeName]: [string, string],
+): string | null {
+  return after && before && after > before ? `${afterName} (${after}) is later than ${beforeName} (${before}).` : null;
+}
+
 function dueRangeError(args: { dueAfter?: string; dueBefore?: string }): string | null {
-  return args.dueAfter && args.dueBefore && args.dueAfter > args.dueBefore
-    ? `dueAfter (${args.dueAfter}) is later than dueBefore (${args.dueBefore}).`
-    : null;
+  return rangeError(args.dueAfter, args.dueBefore, ['dueAfter', 'dueBefore']);
 }
 
 export function registerReadTools(server: McpServer, ctx: ToolContext): void {
@@ -156,6 +162,44 @@ export function registerReadTools(server: McpServer, ctx: ToolContext): void {
       const exclude = new Set(args.excludeIds ?? []);
       const next = page.elements.find((wp) => !exclude.has(wp.id)) ?? null;
       return jsonResult({ next });
+    },
+  );
+
+  server.registerTool(
+    'list_time_entries',
+    {
+      title: 'List time entries',
+      description:
+        'Time logged, newest first: date, decimal hours, comment, user, work package, project, activity. ' +
+        'Filter by project, work package, user and date range. hoursOnPage sums the hours of the returned page ' +
+        'only (page through for a full total). Lists only the entries the API user may see.',
+      inputSchema: {
+        projectId: z.string().min(1).optional().describe('Project id or identifier.'),
+        workPackageId: z.number().int().positive().optional().describe('Work package id.'),
+        user: z
+          .string()
+          .min(1)
+          .optional()
+          .describe('"me", a numeric user id, or (with projectId) an exact name or login (see list_assignees).'),
+        spentAfter: z.iso.date().optional().describe('YYYY-MM-DD; entries spent on or after it (inclusive).'),
+        spentBefore: z.iso.date().optional().describe('YYYY-MM-DD; entries spent on or before it (inclusive).'),
+        limit: z.number().int().positive().max(200).optional().describe('Page size (default 50).'),
+        offset: z.number().int().positive().optional().describe('1-based page offset (default 1).'),
+      },
+    },
+    async ({ limit, ...args }) => {
+      const spentError = rangeError(args.spentAfter, args.spentBefore, ['spentAfter', 'spentBefore']);
+      if (spentError) return errorResult(spentError);
+      const page = await ctx.client.listTimeEntries({ ...args, ...(limit ? { pageSize: limit } : {}) });
+      const hoursOnPage = page.elements.reduce((sum, entry) => sum + (entry.hours ?? 0), 0);
+      return jsonResult({
+        total: page.total,
+        count: page.count,
+        offset: page.offset,
+        pageSize: page.pageSize,
+        hoursOnPage: Math.round(hoursOnPage * 100) / 100,
+        timeEntries: page.elements,
+      });
     },
   );
 

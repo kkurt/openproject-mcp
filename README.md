@@ -441,7 +441,7 @@ Every change lists itself under **Unreleased** in the [Changelog](#changelog). B
 What changed in each release, newest first. Changes merged but not released yet are under
 **Unreleased**.
 
-### Unreleased
+### 0.2.0 — 2026-12-20
 
 **Added**
 - `create_work_package` takes `customFields`, so a work package can be created in a project that

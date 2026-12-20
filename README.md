@@ -458,6 +458,7 @@ What changed in each release, newest first. Changes merged but not released yet 
 **Changed**
 - CI builds, type-checks (tests included), tests and lints every push to `main` and every pull
   request, on Linux and Windows with Node 22.13 and 24; releases type-check too.
+- New `SECURITY.md` (report vulnerabilities privately through GitHub) and `CONTRIBUTING.md`.
 
 ### 0.3.0 — 2026-12-20
 
@@ -567,6 +568,11 @@ tarball).
 - **Orchestrator:** runs headless Claude Code on each work package or board column and writes
   the result back as a comment and status change; hardened against prompt injection; uses the
   bundled MCP server and a built-in prompt template.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report security vulnerabilities privately, as
+[SECURITY.md](SECURITY.md) describes.
 
 ## License
 

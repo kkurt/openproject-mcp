@@ -12,6 +12,7 @@ The design goal is **guarded automation**: dry-run by default, protected status 
 blocked, file access scoped to the target repo, and the API key kept out of logs and out of
 the agent's environment. These are guardrails, not a sandbox: read the
 [Security model](#security-model) before pointing the orchestrator at a real repository.
+What changed in each version is in the [Changelog](#changelog).
 
 > **Unofficial community project.** Not affiliated with, endorsed by, or sponsored by
 > OpenProject GmbH or Anthropic PBC. OpenProject, Claude and Claude Code are trademarks of
@@ -430,6 +431,77 @@ on the last stable release. npm publishing uses
 token), configured on npmjs.com for this repository and `release.yml`; a version that is
 already on npm is not published again. `pnpm release:pack` runs the same bundling and smoke
 test locally (output in `release/`).
+
+Every change lists itself under **Unreleased** in the [Changelog](#changelog). Before running
+`npm version`, rename that heading to the version you are releasing and today's date (e.g.
+`### 0.2.0 — 2026-12-21`) and commit it.
+
+## Changelog
+
+What changed in each release, newest first. Changes merged but not released yet are under
+**Unreleased**.
+
+### Unreleased
+
+**Added**
+- `create_work_package` takes `customFields`, so a work package can be created in a project that
+  requires a custom field (e.g. a required list field such as "Risk"). Fields are keyed by
+  `customField<N>` or display name; list fields take option names or ids.
+- `create_work_package` with `dryRun` asks OpenProject to validate the work package and returns
+  its `validationErrors`, without creating anything.
+- `get_work_package_schema` works before a work package exists: pass `projectId` + `type`. Its
+  `validationErrors` name the required fields that have no default.
+- `get_work_package_schema` lists the `allowedValues` of list fields (custom options, type,
+  status, priority).
+
+**Changed**
+- `get_work_package_schema` with `workPackageId` reads the work package's edit form, where the
+  allowed values are. If OpenProject refuses the user that form (403), it returns the schema
+  without allowed values and says why in `note`.
+- A rejected `create_work_package` returns OpenProject's per-field messages as a tool error.
+
+### 0.1.2 — 2026-12-19
+
+**Fixed (security)**
+- The MCP server no longer reads a `.env` file from its working directory. Claude Code starts
+  the server in the open project's folder, so a `.env` in a cloned repository could redirect the
+  server (and the API key) to another URL.
+- `OPENPROJECT_ENV_FILE` must be an absolute path (on Windows with a drive letter or a UNC
+  share), and when it is set it is the only `.env` file read.
+- A missing or unreadable `.env` file stops the server with a clear message instead of being
+  skipped; `--doctor` reports it as a failed check.
+
+**Upgrade note:** a release install that relied on a `.env` in the working directory must set
+`OPENPROJECT_ENV_FILE` to that file's absolute path.
+
+**Docs**
+- On Windows, register `node.exe` and the server script by their absolute paths.
+
+### 0.1.1 — 2026-12-15
+
+**Fixed**
+- The orchestrator reports prompt-template read errors other than "file not found" instead of
+  silently using the built-in template.
+
+**Changed**
+- Requires Node.js 22.13 or later.
+- Installing from a release URL with npm 12 needs `--allow-remote=root` (install commands updated).
+- Release pipeline: GitHub Actions pinned to commit SHAs, versions checked before install,
+  release candidates supported, npm package published with provenance.
+
+### 0.1.0 — 2026-12-15
+
+First release, installable without cloning (npm package `openproject-agent` or a GitHub release
+tarball).
+
+- **MCP server:** read tools (projects, work packages, details with comments/relations/attachments,
+  journal, schema, statuses, types, priorities, allowed transitions, attachment content incl.
+  images), board tools, and write tools (comment, status change with protected transitions,
+  start, assign, create, update incl. custom fields with a form-validated `dryRun`, log time).
+  Every write honors `dryRun` and the global read-only mode. `--doctor` self-test and `--version`.
+- **Orchestrator:** runs headless Claude Code on each work package or board column and writes
+  the result back as a comment and status change; hardened against prompt injection; uses the
+  bundled MCP server and a built-in prompt template.
 
 ## License
 

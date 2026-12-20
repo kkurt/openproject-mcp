@@ -451,7 +451,7 @@ Every change lists itself under **Unreleased** in the [Changelog](#changelog). B
 What changed in each release, newest first. Changes merged but not released yet are under
 **Unreleased**.
 
-### Unreleased
+### 0.3.0 — 2026-12-20
 
 **Added**
 - `list_assignees`: the users (and groups, where the instance allows them) that can be assigned

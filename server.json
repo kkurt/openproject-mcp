@@ -47,7 +47,7 @@
         },
         {
           "name": "OPENPROJECT_PROTECTED_TRANSITIONS",
-          "description": "Comma-separated statuses whose transitions always need a human",
+          "description": "Comma-separated statuses whose transitions always need a human; an empty value protects none",
           "default": "Closed,Rejected",
           "format": "string"
         },

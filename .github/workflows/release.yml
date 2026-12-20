@@ -1,7 +1,7 @@
 # Publishes the self-contained openproject-agent-<version>.tgz to npm and as a GitHub
 # release whenever a vX.Y.Z tag is pushed, then lists a stable release in the MCP Registry
 # (see "Releasing" in README.md). Every publishing step can be re-run: a re-run skips what
-# is already out.
+# is already out, and completes a GitHub release left without its tarball or as a draft.
 name: Release
 
 on:
@@ -59,7 +59,14 @@ jobs:
           tar xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" mcp-publisher
 
       - name: Validate server.json
-        run: '"$RUNNER_TEMP/mcp-publisher" validate server.json'
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/mcp-publisher" validate server.json | tee "$RUNNER_TEMP/validate.log"
+          # validate only warns about an outdated $schema, but publish refuses it: stop here, before npm.
+          if grep -q 'Deprecated schema detected' "$RUNNER_TEMP/validate.log"; then
+            echo "::error::server.json uses an outdated \$schema that mcp-publisher publish would refuse; update it."
+            exit 1
+          fi
 
       - run: pnpm install --frozen-lockfile
 
@@ -116,9 +123,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # A re-run (e.g. after a failed Registry step) keeps the release that is already out.
+          asset="openproject-agent-${GITHUB_REF_NAME#v}.tgz"
+          # A re-run (e.g. after a failed Registry step) keeps the release that is already out, but
+          # completes one an earlier run left without its tarball or as a draft.
           if gh release view "$GITHUB_REF_NAME" --json tagName > /dev/null; then
             echo "The GitHub release $GITHUB_REF_NAME already exists; not creating it again."
+            assets="$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name')"
+            if ! grep -qxF "$asset" <<< "$assets"; then
+              gh release upload "$GITHUB_REF_NAME" "release/$asset"
+            fi
+            if [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true ]; then
+              gh release edit "$GITHUB_REF_NAME" --draft=false
+            fi
             exit 0
           fi
           prerelease=()
@@ -133,6 +149,14 @@ jobs:
           set -euo pipefail
           version="${GITHUB_REF_NAME#v}"
           name="$(node -p "require('./server.json').name")"
+          # publish refuses a version the Registry already has, so a re-run skips it.
+          registry_url="https://registry.modelcontextprotocol.io/v0/servers/${name//\//%2F}/versions/$version"
+          code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "$registry_url")"
+          case "$code" in
+            200) echo "$name@$version is already in the MCP Registry; not publishing it again."; exit 0 ;;
+            404) ;;
+            *) echo "::error::Could not check the MCP Registry for $name@$version (HTTP $code)."; exit 1 ;;
+          esac
           # The Registry checks the npm package's mcpName, and a new version can take minutes to show.
           for attempt in $(seq 1 30); do
             if [ "$(npm view "openproject-agent@$version" mcpName)" = "$name" ]; then break; fi

@@ -457,13 +457,14 @@ Keep npm lifecycle scripts enabled (no `--ignore-scripts`): that copy step is on
 CI rejects a tag whose files are out of step (`node scripts/sync-version.mjs --check`).
 
 The pushed tag runs [`.github/workflows/release.yml`](.github/workflows/release.yml): it
-checks the tag against `package.json`, validates [`server.json`](server.json), builds,
+checks the tag against `package.json`, validates [`server.json`](server.json) (an outdated
+`$schema`, which publishing would refuse, fails it), builds,
 type-checks, tests, lints, bundles and smoke-tests the tarball, publishes it to npm, creates
 the GitHub release with the commits since the previous release as notes, and lists a stable
 release in the [MCP Registry](https://registry.modelcontextprotocol.io) as
 `io.github.kkurt/openproject-agent` (GitHub OIDC login; `mcp-publisher` is pinned and its
 signature verified). A failed run can be re-run: steps whose result is already out are
-skipped.
+skipped, and a GitHub release left without its tarball or as a draft is completed.
 
 For a release candidate, `npm version prerelease --preid rc -m "chore(release): v%s"` gives
 `X.Y.Z-rc.N`: it is published under the npm `next` dist-tag (`npm install -g

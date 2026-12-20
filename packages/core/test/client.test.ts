@@ -6,10 +6,12 @@ import {
   activityHal,
   editFormHal,
   formHal,
+  groupHal,
   halCollection,
   priorityHal,
   statusHal,
   typeHal,
+  userHal,
   validationErrorHal,
   workPackageHal,
 } from './fixtures.js';
@@ -41,6 +43,30 @@ describe('pagination', () => {
     const all = await makeClient().listAllWorkPackages('demo', { statuses: ['open'] });
     expect(all).toHaveLength(25);
     expect(seenOffsets).toEqual([1, 2]);
+  });
+});
+
+describe('assignees', () => {
+  it('listAssignees maps users and groups without e-mail or login', async () => {
+    server.use(
+      http.get(`${BASE}/api/v3/projects/veri-yonetisim-katalogu/available_assignees`, () =>
+        HttpResponse.json(
+          halCollection([
+            userHal(5, 'Ayşe Demir', 'ademir'),
+            // Many instances use the e-mail address as the login.
+            userHal(9, 'Mert Kaya', 'mert.kaya@corp.example'),
+            groupHal(15, 'Backend'),
+          ]),
+        ),
+      ),
+    );
+    const result = await makeClient().listAssignees('veri-yonetisim-katalogu');
+    expect(result).toEqual([
+      { id: 5, name: 'Ayşe Demir', type: 'User' },
+      { id: 9, name: 'Mert Kaya', type: 'User' },
+      { id: 15, name: 'Backend', type: 'Group' },
+    ]);
+    expect(JSON.stringify(result)).not.toContain('@');
   });
 });
 

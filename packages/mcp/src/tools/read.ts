@@ -134,6 +134,18 @@ export function registerReadTools(server: McpServer, ctx: ToolContext): void {
   );
 
   server.registerTool(
+    'list_assignees',
+    {
+      title: 'List assignees',
+      description:
+        'Users (and groups, where the instance allows them) that can be assigned work packages in a project: ' +
+        'id, name, type. Pass the id as assignee or accountable.',
+      inputSchema: { projectId: z.string().min(1).describe('Project id or identifier.') },
+    },
+    async ({ projectId }) => jsonResult(await ctx.client.listAssignees(projectId)),
+  );
+
+  server.registerTool(
     'list_priorities',
     { title: 'List priorities', description: 'List all priorities.' },
     async () => jsonResult(await ctx.client.listPriorities()),

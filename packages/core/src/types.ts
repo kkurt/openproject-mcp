@@ -285,6 +285,17 @@ export interface UserDTO {
   email: string | null;
 }
 
+/**
+ * Someone who can be assigned work packages in a project. No e-mail and no login (many instances use
+ * the e-mail address as the login): callers only need to pick one.
+ */
+export interface AssigneeDTO {
+  id: number;
+  name: string;
+  /** HAL `_type`: "User", "Group" or "PlaceholderUser". */
+  type: string;
+}
+
 export interface StatusTransitionDTO {
   id: number;
   name: string;

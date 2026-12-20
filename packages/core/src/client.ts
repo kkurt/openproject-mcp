@@ -24,6 +24,7 @@ import {
 import * as map from './map.js';
 import type {
   ActivityDTO,
+  AssigneeDTO,
   AttachmentDTO,
   BoardColumnDTO,
   BoardDTO,
@@ -187,6 +188,21 @@ export class OpenProjectClient {
       this.currentUserCache = map.mapUser(hal);
     }
     return this.currentUserCache;
+  }
+
+  // --- assignees -----------------------------------------------------------
+
+  /** Who can be assigned work packages in a project (users, and groups/placeholders where allowed). */
+  async listAssignees(projectId: string | number): Promise<AssigneeDTO[]> {
+    return (await this.availableAssignees(projectId)).map(map.mapAssignee);
+  }
+
+  /** The raw `available_assignees` collection (unpaginated: OpenProject ignores pageSize there). */
+  private async availableAssignees(projectId: string | number): Promise<HalResource[]> {
+    const col = await this.http.get<HalCollection>(
+      `/projects/${encodeURIComponent(String(projectId))}/available_assignees`,
+    );
+    return col._embedded?.elements ?? [];
   }
 
   // --- boards (OpenProject stores boards as grids) -------------------------

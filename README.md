@@ -219,6 +219,7 @@ performs a live auth + project-listing round-trip, and ends with a one-line fix 
 
 **Read:** `list_projects`, `list_work_packages`, `get_work_package`, `get_next_work_package`,
 `list_statuses`, `list_types`, `list_priorities`, `get_allowed_status_transitions`,
+`list_assignees` (who can be assigned work packages in a project: id, name, type),
 `get_journal` (full change history incl. "Status changed from X to Y" lines),
 `get_work_package_schema` (field types, required/writable, the allowed values of list fields, custom
 fields; by `workPackageId`, or by `projectId` + `type` before creating),
@@ -440,6 +441,13 @@ Every change lists itself under **Unreleased** in the [Changelog](#changelog). B
 
 What changed in each release, newest first. Changes merged but not released yet are under
 **Unreleased**.
+
+### Unreleased
+
+**Added**
+- `list_assignees`: the users (and groups, where the instance allows them) that can be assigned
+  work packages in a project, with id, name and type. E-mail addresses and logins are not listed
+  (many instances use the e-mail address as the login).
 
 ### 0.2.2 — 2026-12-20
 

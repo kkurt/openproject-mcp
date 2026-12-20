@@ -71,6 +71,23 @@ export function activityHal(id: number, raw: string, user = 'Alice'): Record<str
   };
 }
 
+/** A user as `available_assignees` returns it (e-mail included, as OpenProject sends it). */
+export function userHal(id: number, name: string, login: string): Record<string, unknown> {
+  return {
+    _type: 'User',
+    id,
+    name,
+    login,
+    email: `${login}@example.test`,
+    _links: { self: { href: `/api/v3/users/${id}`, title: name } },
+  };
+}
+
+/** A group as `available_assignees` returns it (no login). */
+export function groupHal(id: number, name: string): Record<string, unknown> {
+  return { _type: 'Group', id, name, _links: { self: { href: `/api/v3/groups/${id}`, title: name } } };
+}
+
 /** A work-package form whose schema carries the given fields (only forms embed allowedValues). */
 export function editFormHal(
   schema: Record<string, unknown>,

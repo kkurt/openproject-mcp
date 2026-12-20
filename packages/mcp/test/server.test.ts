@@ -45,6 +45,7 @@ function makeMockClient(overrides: Record<string, unknown> = {}) {
       { id: 99, name: 'Closed', isClosed: true },
     ]),
     listTypes: vi.fn(async () => [{ id: 1, name: 'Bug' }]),
+    listAssignees: vi.fn(async () => [{ id: 5, name: 'Ayşe Demir', type: 'User' }]),
     listPriorities: vi.fn(async () => [{ id: 8, name: 'High' }]),
     getAllowedStatusTransitions: vi.fn(async () => [{ id: 12, name: 'In progress' }]),
     addComment: vi.fn(async () => ({ id: 100, author: 'Me', comment: 'noted', createdAt: null })),
@@ -155,6 +156,7 @@ describe('tool registration', () => {
         'get_next_work_package',
         'get_work_package',
         'get_work_package_schema',
+        'list_assignees',
         'list_board_column',
         'list_boards',
         'list_priorities',
@@ -212,6 +214,20 @@ describe('read tools return compact DTOs', () => {
     const { mcpClient } = await harness();
     const { json } = await call(mcpClient, 'get_work_package', { id: 42 });
     expect(json()).toMatchObject({ id: 42, description: 'Steps to reproduce', lockVersion: 3 });
+  });
+
+  it("list_assignees returns the project's assignees", async () => {
+    const { mcpClient, mock } = await harness();
+    const { json } = await call(mcpClient, 'list_assignees', { projectId: 'demo' });
+    expect(json()).toEqual([{ id: 5, name: 'Ayşe Demir', type: 'User' }]);
+    expect(mock.listAssignees).toHaveBeenCalledWith('demo');
+  });
+
+  it('list_assignees rejects an empty projectId', async () => {
+    const { mcpClient, mock } = await harness();
+    const res = await call(mcpClient, 'list_assignees', { projectId: '' });
+    expect(res.isError).toBe(true);
+    expect(mock.listAssignees).not.toHaveBeenCalled();
   });
 });
 

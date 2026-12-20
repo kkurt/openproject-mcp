@@ -4,6 +4,7 @@
  */
 import type {
   ActivityDTO,
+  AssigneeDTO,
   AttachmentDTO,
   CommentDTO,
   EditableWorkPackageFields,
@@ -234,6 +235,14 @@ export function mapUser(hal: HalResource): UserDTO {
     name: str(hal['name']) ?? '',
     login: str(hal['login']),
     email: str(hal['email']),
+  };
+}
+
+export function mapAssignee(hal: HalResource): AssigneeDTO {
+  return {
+    id: hal.id ?? idFromHref(linkHref(hal, 'self')) ?? 0,
+    name: str(hal['name']) ?? '',
+    type: str(hal['_type']) ?? 'User',
   };
 }
 

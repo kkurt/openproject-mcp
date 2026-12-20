@@ -68,6 +68,141 @@ describe('assignees', () => {
     ]);
     expect(JSON.stringify(result)).not.toContain('@');
   });
+
+  it('an e-mail login still resolves, though it is not listed', async () => {
+    let patched: Record<string, unknown> = {};
+    server.use(
+      http.get(`${BASE}/api/v3/work_packages/42`, () => HttpResponse.json(workPackageHal())),
+      http.get(`${BASE}/api/v3/projects/3/available_assignees`, () =>
+        HttpResponse.json(halCollection([userHal(9, 'Mert Kaya', 'mert.kaya@corp.example')])),
+      ),
+      http.patch(`${BASE}/api/v3/work_packages/42`, async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(workPackageHal());
+      }),
+    );
+    await makeClient().assign(42, 'Mert.Kaya@corp.example');
+    expect(patched['_links']).toEqual({ assignee: { href: '/api/v3/users/9' } });
+  });
+});
+
+describe('assignee names', () => {
+  const defaultAssignees = [
+    userHal(5, 'Ayşe Demir', 'ademir'),
+    userHal(6, 'Ali Veli', 'aveli'),
+    userHal(7, 'Işıl İnce', 'iince'),
+    groupHal(15, 'Backend'),
+  ];
+
+  /** WP 42 lives in project 3; records every PATCH body and every assignee-list read. */
+  function serveAssign(assignees: unknown[] = defaultAssignees): { patches: Array<Record<string, unknown>>; lookups: number } {
+    const state = { patches: [] as Array<Record<string, unknown>>, lookups: 0 };
+    server.use(
+      http.get(`${BASE}/api/v3/work_packages/42`, () => HttpResponse.json(workPackageHal())),
+      http.get(`${BASE}/api/v3/projects/3/available_assignees`, () => {
+        state.lookups += 1;
+        return HttpResponse.json(halCollection(assignees));
+      }),
+      http.patch(`${BASE}/api/v3/work_packages/42`, async ({ request }) => {
+        state.patches.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json(workPackageHal());
+      }),
+    );
+    return state;
+  }
+
+  const assigneeHref = (body: Record<string, unknown> | undefined): unknown =>
+    (body?.['_links'] as Record<string, { href: unknown }> | undefined)?.['assignee']?.href;
+
+  it("assign resolves an exact name in the work package's project", async () => {
+    const state = serveAssign();
+    await makeClient().assign(42, 'ayşe demir');
+    expect(assigneeHref(state.patches[0])).toBe('/api/v3/users/5');
+  });
+
+  it('a login, Turkish I variants and a group name resolve', async () => {
+    const state = serveAssign();
+    const client = makeClient();
+    await client.assign(42, 'aveli');
+    await client.assign(42, 'işıl ince');
+    await client.assign(42, 'backend');
+    expect(state.patches.map(assigneeHref)).toEqual(['/api/v3/users/6', '/api/v3/users/7', '/api/v3/groups/15']);
+  });
+
+  it('a partial name is unknown', async () => {
+    const state = serveAssign();
+    const err = await makeClient().assign(42, 'Ayşe').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(NotFoundError);
+    expect((err as Error).message).toBe(
+      "Unknown assignee 'Ayşe' in project 3. Available: Ayşe Demir, Ali Veli, Işıl İnce, Backend. " +
+        'Pass "me", a numeric user id, or an exact name or login.',
+    );
+    expect(state.patches).toHaveLength(0);
+  });
+
+  it('an ambiguous name lists the candidates', async () => {
+    const state = serveAssign([userHal(6, 'Ali Veli', 'aveli'), userHal(8, 'Ali Veli', 'aliv')]);
+    await expect(makeClient().assign(42, 'ali veli')).rejects.toThrow(
+      "Assignee 'ali veli' matches several users in project 3: Ali Veli (id 6), Ali Veli (id 8). Pass the numeric id.",
+    );
+    expect(state.patches).toHaveLength(0);
+  });
+
+  it('the unknown-name error lists 20 names and counts the rest', async () => {
+    serveAssign(Array.from({ length: 25 }, (_, i) => userHal(i + 1, `User ${i + 1}`, `user${i + 1}`)));
+    const err = (await makeClient().assign(42, 'Nobody').catch((e: unknown) => e)) as Error;
+    expect(err.message).toContain('User 20, … (5 more)');
+    expect(err.message).not.toContain('User 21');
+  });
+
+  it('"me" and numeric ids make no assignee lookup', async () => {
+    const state = serveAssign();
+    server.use(http.get(`${BASE}/api/v3/users/me`, () => HttpResponse.json({ _type: 'User', id: 9, name: 'Me', login: 'me' })));
+    const client = makeClient();
+    await client.assign(42, 'me');
+    await client.assign(42, '12');
+    expect(state.patches.map(assigneeHref)).toEqual(['/api/v3/users/9', '/api/v3/users/12']);
+    expect(state.lookups).toBe(0);
+  });
+
+  it('createWorkPackage resolves the assignee in the target project', async () => {
+    let posted: Record<string, unknown> = {};
+    server.use(
+      http.get(`${BASE}/api/v3/types`, () => HttpResponse.json(halCollection([typeHal(1, 'Task')]))),
+      http.get(`${BASE}/api/v3/projects/veri-yonetisim-katalogu/available_assignees`, () =>
+        HttpResponse.json(halCollection(defaultAssignees)),
+      ),
+      http.post(`${BASE}/api/v3/projects/veri-yonetisim-katalogu/work_packages`, async ({ request }) => {
+        posted = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(workPackageHal({ id: 301 }));
+      }),
+    );
+    await makeClient().createWorkPackage('veri-yonetisim-katalogu', { type: 'Task', subject: 'S', assignee: 'Ayşe Demir' });
+    expect(assigneeHref(posted)).toBe('/api/v3/users/5');
+  });
+
+  it('editWorkPackage resolves assignee and accountable names', async () => {
+    const state = serveAssign();
+    const res = await makeClient().editWorkPackage(42, { assignee: 'Ayşe Demir', responsible: 'aveli' });
+    expect(state.patches[0]?.['_links']).toEqual({
+      assignee: { href: '/api/v3/users/5' },
+      responsible: { href: '/api/v3/users/6' },
+    });
+    expect(res.changes.assignee).toEqual({ from: 'Alice', to: 'Ayşe Demir' });
+  });
+
+  it('listWorkPackages turns an assignee name into an id filter', async () => {
+    let filters = '';
+    server.use(
+      http.get(`${BASE}/api/v3/projects/demo/available_assignees`, () => HttpResponse.json(halCollection(defaultAssignees))),
+      http.get(`${BASE}/api/v3/projects/demo/work_packages`, ({ request }) => {
+        filters = new URL(request.url).searchParams.get('filters') ?? '';
+        return HttpResponse.json(halCollection([]));
+      }),
+    );
+    await makeClient().listWorkPackages('demo', { assignee: 'Ayşe Demir' });
+    expect(JSON.parse(filters) as unknown[]).toContainEqual({ assignee: { operator: '=', values: ['5'] } });
+  });
 });
 
 describe('name -> id resolution in filters', () => {

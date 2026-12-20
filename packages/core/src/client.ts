@@ -56,7 +56,7 @@ export interface ListWorkPackagesParams {
   types?: string[];
   /** Status names or ids; the special values "open" / "closed" are honored. Default: open. */
   statuses?: string[];
-  /** "me", a numeric user id, or a user id string. */
+  /** "me", a numeric user id, or an exact name or login of one of the project's available assignees. */
   assignee?: string;
   /** Priority names or ids. */
   priority?: string[];
@@ -100,6 +100,21 @@ const FORM_REQUEST = { idempotent: true };
 /** The schema a form embeds (with allowed values for list fields). */
 function formSchemaOf(form: HalResource): HalResource {
   return (form._embedded?.['schema'] ?? {}) as HalResource;
+}
+
+/** How many names an unknown-assignee error lists before it only counts the rest. */
+const ASSIGNEE_NAMES_SHOWN = 20;
+
+/** Fold a person's name for an exact match: NFC, Turkish İ/I/ı as i, lower case. */
+function foldName(name: string): string {
+  return name.normalize('NFC').replace(/[İIı]/g, 'i').toLowerCase();
+}
+
+/** The numeric id of the project a work package belongs to. */
+function projectIdOf(id: number | string, wp: HalResource): number {
+  const projectId = map.idFromHref(map.linkHref(wp, 'project'));
+  if (projectId === null) throw new NotFoundError(`Work package ${id} has no project link`, 404);
+  return projectId;
 }
 
 function lockVersionOf(wp: HalResource): number {
@@ -336,9 +351,47 @@ export class OpenProjectClient {
     throw new NotFoundError(`Cannot resolve user '${value}'. Pass a numeric user id or 'me'.`, 404);
   }
 
+  /**
+   * "me", a numeric user id, or an exact name or login (case-insensitive, never partial) among the
+   * project's available assignees. A name resolves to the match's own href, so a group keeps
+   * `/api/v3/groups/<id>`. No match, or more than one, is an error listing the candidates.
+   */
+  private async resolveAssignee(value: string, projectId: string | number): Promise<{ id: number; href: string }> {
+    if (value === 'me' || isNumericId(value)) {
+      const id = await this.resolveAssigneeId(value);
+      return { id, href: `/api/v3/users/${id}` };
+    }
+    const people = (await this.availableAssignees(projectId)).map((hal) => {
+      const dto = map.mapAssignee(hal);
+      // The login is matched but never listed (it is often the e-mail address).
+      const login = typeof hal['login'] === 'string' ? hal['login'] : null;
+      return { dto, login, href: map.linkHref(hal, 'self') ?? `/api/v3/users/${dto.id}` };
+    });
+    const wanted = foldName(value);
+    const matches = people.filter(
+      ({ dto, login }) => foldName(dto.name) === wanted || (login !== null && foldName(login) === wanted),
+    );
+    if (matches.length === 1) return { id: matches[0]!.dto.id, href: matches[0]!.href };
+    if (matches.length > 1) {
+      const listed = matches.map(({ dto }) => `${dto.name} (id ${dto.id})`).join(', ');
+      throw new NotFoundError(
+        `Assignee '${value}' matches several users in project ${projectId}: ${listed}. Pass the numeric id.`,
+        404,
+      );
+    }
+    const names = people.map(({ dto }) => dto.name);
+    const shown = names.slice(0, ASSIGNEE_NAMES_SHOWN).join(', ') || '(none)';
+    const rest = names.length > ASSIGNEE_NAMES_SHOWN ? `, … (${names.length - ASSIGNEE_NAMES_SHOWN} more)` : '';
+    throw new NotFoundError(
+      `Unknown assignee '${value}' in project ${projectId}. Available: ${shown}${rest}. ` +
+        'Pass "me", a numeric user id, or an exact name or login.',
+      404,
+    );
+  }
+
   // --- work packages -------------------------------------------------------
 
-  private async buildFilters(params: ListWorkPackagesParams): Promise<Filter[]> {
+  private async buildFilters(projectId: string | number, params: ListWorkPackagesParams): Promise<Filter[]> {
     const filters: Filter[] = [];
 
     const statuses = params.statuses ?? [];
@@ -353,7 +406,9 @@ export class OpenProjectClient {
 
     if (params.types?.length) filters.push(typeIdFilter(await this.resolveTypeIds(params.types)));
     if (params.priority?.length) filters.push(priorityIdFilter(await this.resolvePriorityIds(params.priority)));
-    if (params.assignee) filters.push(assigneeIdFilter([String(await this.resolveAssigneeId(params.assignee))]));
+    if (params.assignee) {
+      filters.push(assigneeIdFilter([String((await this.resolveAssignee(params.assignee, projectId)).id)]));
+    }
     if (params.updatedAfter) filters.push(updatedAfterFilter(params.updatedAfter));
     if (params.search) filters.push(searchFilter(params.search));
 
@@ -364,7 +419,7 @@ export class OpenProjectClient {
     projectId: string | number,
     params: ListWorkPackagesParams = {},
   ): Promise<WorkPackageCollectionResult> {
-    const filters = await this.buildFilters(params);
+    const filters = await this.buildFilters(projectId, params);
     const query = {
       filters: serializeFilters(filters),
       sortBy: serializeSortBy(params.sortBy ?? DEFAULT_SORT),
@@ -616,7 +671,7 @@ export class OpenProjectClient {
       changes[key] = { from: before[key], to } as WorkPackageChanges[K];
     };
     const userHref = async (value: string | null): Promise<string | null> =>
-      value === null ? null : `/api/v3/users/${await this.resolveAssigneeId(value)}`;
+      value === null ? null : (await this.resolveAssignee(value, projectIdOf(id, current))).href;
 
     if (params.subject !== undefined) {
       body['subject'] = params.subject;
@@ -721,9 +776,12 @@ export class OpenProjectClient {
     return this.updateWorkPackage(id, { _links: { status: { href: `/api/v3/statuses/${statusId}` } } });
   }
 
-  async assign(id: number | string, userIdOrMe: string): Promise<WorkPackageSummaryDTO> {
-    const userId = await this.resolveAssigneeId(userIdOrMe);
-    return this.updateWorkPackage(id, { _links: { assignee: { href: `/api/v3/users/${userId}` } } });
+  /** Assign by "me", user id, or exact name/login; a name is looked up in the work package's own project. */
+  async assign(id: number | string, assignee: string): Promise<WorkPackageSummaryDTO> {
+    const updated = await this.patchFromCurrent(id, async (current) => ({
+      _links: { assignee: { href: (await this.resolveAssignee(assignee, projectIdOf(id, current))).href } },
+    }));
+    return map.mapWorkPackageSummary(updated, this.baseUrl);
   }
 
   /**
@@ -739,7 +797,7 @@ export class OpenProjectClient {
       type: { href: `/api/v3/types/${typeId}` },
     };
     if (params.assignee) {
-      links['assignee'] = { href: `/api/v3/users/${await this.resolveAssigneeId(params.assignee)}` };
+      links['assignee'] = { href: (await this.resolveAssignee(params.assignee, projectId)).href };
     }
     if (params.priority) {
       links['priority'] = { href: `/api/v3/priorities/${(await this.resolvePriorityIds([params.priority]))[0]}` };

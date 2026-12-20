@@ -23,7 +23,10 @@ const filterShape = {
     .array(z.string())
     .optional()
     .describe('Status names or ids. Special values "open"/"closed" supported. Default: open.'),
-  assignee: z.string().optional().describe('"me", or a numeric user id.'),
+  assignee: z
+    .string()
+    .optional()
+    .describe('"me", a numeric user id, or an exact name or login (see list_assignees).'),
   priority: z.array(z.string()).optional().describe('Priority names or ids.'),
   updatedAfter: z.string().optional().describe('ISO timestamp; only WPs updated on/after it.'),
   search: z.string().optional().describe('Full-text search over subject/description.'),
@@ -139,7 +142,7 @@ export function registerReadTools(server: McpServer, ctx: ToolContext): void {
       title: 'List assignees',
       description:
         'Users (and groups, where the instance allows them) that can be assigned work packages in a project: ' +
-        'id, name, type. Pass the id as assignee or accountable.',
+        'id, name, type. Pass an id or an exact name (a login works too) as assignee or accountable.',
       inputSchema: { projectId: z.string().min(1).describe('Project id or identifier.') },
     },
     async ({ projectId }) => jsonResult(await ctx.client.listAssignees(projectId)),

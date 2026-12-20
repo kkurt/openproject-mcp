@@ -153,10 +153,12 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
     'assign_work_package',
     {
       title: 'Assign work package',
-      description: 'Assign a work package to a user ("me" or a numeric user id).',
+      description:
+        'Assign a work package to a user: "me", a numeric user id, or an exact name or login of someone ' +
+        'list_assignees returns for its project. dryRun only echoes the request.',
       inputSchema: {
         workPackageId: z.number().int().positive(),
-        assignee: z.string().describe('"me" or a numeric user id.'),
+        assignee: z.string().describe('"me", a numeric user id, or an exact name or login (see list_assignees).'),
         dryRun: z.boolean().optional(),
       },
     },
@@ -173,7 +175,8 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
       title: 'Create work package',
       description:
         'Create a new work package (e.g. capture a requirement or bug from a conversation). ' +
-        'Resolves type/priority names and "me" as assignee. If the project has required custom fields, pass ' +
+        'Resolves type/priority names and the assignee ("me", id, or exact name/login). If the project has ' +
+        'required custom fields, pass ' +
         'them in customFields; get_work_package_schema with projectId + type lists the required fields and ' +
         'their allowedValues. dryRun validates with OpenProject without creating and returns its ' +
         'validationErrors. Honors global read-only mode.',
@@ -182,7 +185,10 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
         type: z.string().describe('Type name or id, e.g. "Bug", "Feature", "Task".'),
         subject: z.string().min(1),
         description: z.string().optional().describe('Markdown description.'),
-        assignee: z.string().optional().describe('"me" or a numeric user id.'),
+        assignee: z
+          .string()
+          .optional()
+          .describe('"me", a numeric user id, or an exact name or login (see list_assignees).'),
         priority: z.string().optional().describe('Priority name or id.'),
         parentId: z.number().int().positive().optional().describe('Parent work package id.'),
         customFields: z
@@ -243,12 +249,16 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
         estimatedHours: z.number().min(0).nullable().optional().describe('Estimated hours (decimal allowed).'),
         percentageDone: z.number().int().min(0).max(100).nullable().optional(),
         priority: z.string().optional().describe('Priority name or id.'),
-        assignee: z.string().nullable().optional().describe('"me", a numeric user id, or null to unassign.'),
+        assignee: z
+          .string()
+          .nullable()
+          .optional()
+          .describe('"me", a numeric user id, an exact name or login (see list_assignees), or null to unassign.'),
         responsible: z
           .string()
           .nullable()
           .optional()
-          .describe('Accountable user: "me", a numeric user id, or null to clear.'),
+          .describe('Accountable user: "me", a numeric user id, an exact name or login, or null to clear.'),
         parentId: z.number().int().positive().nullable().optional().describe('Parent work package id, or null to detach.'),
         customFields: z
           .record(z.string(), customFieldValue)

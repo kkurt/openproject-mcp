@@ -37,7 +37,7 @@ function linkTitle(res: HalResource, key: string): string | null {
   return singleLink(res, key)?.title ?? null;
 }
 
-function linkHref(res: HalResource, key: string): string | null {
+export function linkHref(res: HalResource, key: string): string | null {
   return singleLink(res, key)?.href ?? null;
 }
 

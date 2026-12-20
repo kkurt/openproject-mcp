@@ -118,7 +118,7 @@ export interface CreateWorkPackageParams {
   subject: string;
   /** Markdown description. */
   description?: string;
-  /** "me" or a numeric user id. */
+  /** "me", a numeric user id, or an exact name or login of one of the project's available assignees. */
   assignee?: string;
   /** Priority name or id. */
   priority?: string;
@@ -153,9 +153,9 @@ export interface UpdateWorkPackageParams {
   percentageDone?: number | null;
   /** Priority name or id. */
   priority?: string;
-  /** "me" or a numeric user id; null unassigns. */
+  /** "me", a numeric user id, or an exact name or login (project's available assignees); null unassigns. */
   assignee?: string | null;
-  /** Accountable user: "me" or a numeric user id; null clears. */
+  /** Accountable user: "me", a numeric user id, or an exact name or login; null clears. */
   responsible?: string | null;
   /** Parent work package id; null detaches from the parent. */
   parentId?: number | null;
@@ -287,7 +287,7 @@ export interface UserDTO {
 
 /**
  * Someone who can be assigned work packages in a project. No e-mail and no login (many instances use
- * the e-mail address as the login): callers only need to pick one.
+ * the e-mail address as the login): callers only need to pick one. Logins still resolve as input.
  */
 export interface AssigneeDTO {
   id: number;

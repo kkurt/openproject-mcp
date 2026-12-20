@@ -238,6 +238,10 @@ before/after diff plus the validation errors OpenProject would raise; pass `lock
 `get_work_package` to have a concurrent edit reported instead of overwritten),
 `assign_work_package`, `log_time`.
 
+Wherever a user is set (assignee, accountable), pass `"me"`, a numeric user id, or the exact name
+of someone `list_assignees` returns for the work package's project (their login works too;
+case-insensitive, never a partial match; a name several people share is refused with their ids).
+
 Custom fields are keyed by `customField<N>` or display name, and list fields take option names
 or ids (an array for multi-select):
 
@@ -448,6 +452,10 @@ What changed in each release, newest first. Changes merged but not released yet 
 - `list_assignees`: the users (and groups, where the instance allows them) that can be assigned
   work packages in a project, with id, name and type. E-mail addresses and logins are not listed
   (many instances use the e-mail address as the login).
+- Assignee and accountable take a person's exact name or login besides `"me"` and ids, in
+  `assign_work_package`, `create_work_package`, `update_work_package` and the `assignee` filter of
+  `list_work_packages` / `get_next_work_package`. Case does not matter (Turkish I/ı/İ included); a
+  partial name is not matched, and a name several people share is refused with their ids.
 
 ### 0.2.2 — 2026-12-20
 

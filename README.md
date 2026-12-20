@@ -486,7 +486,7 @@ Every change lists itself under **Unreleased** in the [Changelog](#changelog). B
 What changed in each release, newest first. Changes merged but not released yet are under
 **Unreleased**.
 
-### Unreleased
+### 0.4.1 — 2026-12-21
 
 **Fixed**
 - `list_time_entries` refuses a name that matches a group or placeholder user instead of

@@ -1,6 +1,6 @@
 {
   "name": "@openproject-agent/core",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "OpenProject API v3 client, typed errors, HAL->DTO mapping, retry/backoff.",
   "license": "MIT",
   "type": "module",

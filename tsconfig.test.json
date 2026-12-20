@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "composite": false,
+    "incremental": false,
+    "declaration": false,
+    "declarationMap": false,
+    // Workspace packages resolve to their TS source, as in vitest.config.ts.
+    "paths": {
+      "@openproject-agent/core": ["./packages/core/src/index.ts"],
+      "@openproject-agent/mcp": ["./packages/mcp/src/index.ts"],
+      "@openproject-agent/orchestrator": ["./packages/orchestrator/src/index.ts"]
+    }
+  },
+  "include": ["packages/*/test/**/*.ts", "packages/*/src/**/*.test.ts"]
+}

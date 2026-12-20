@@ -3,7 +3,7 @@
 export function halCollection<T>(
   elements: T[],
   opts: { total?: number; count?: number; pageSize?: number; offset?: number } = {},
-): unknown {
+): Record<string, unknown> {
   return {
     _type: 'Collection',
     total: opts.total ?? elements.length,

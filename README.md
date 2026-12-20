@@ -78,6 +78,7 @@ claude mcp add openproject -s user -e OPENPROJECT_URL=https://openproject.exampl
 ```bash
 pnpm install
 pnpm build        # tsc --build across all packages
+pnpm typecheck    # the build plus a type check of the tests
 pnpm test         # vitest (mocked; no network)
 pnpm lint         # eslint
 ```
@@ -404,14 +405,15 @@ packages/orchestrator/  CLI, prompt rendering, Claude runner, state store
 templates/work-package.md
 openproject-agent.config.json
 scripts/                version sync and release packaging
-.github/workflows/      release workflow
+.github/workflows/      CI (every push and pull request) and release workflows
 ```
 
 ## Testing
 
 `pnpm test` runs the full suite with **msw**-mocked HTTP and an in-memory MCP client — no
-live OpenProject or Claude Code process is needed. `pnpm build` (tsc) and `pnpm lint` must
-also pass.
+live OpenProject or Claude Code process is needed. `pnpm build` (tsc), `pnpm typecheck` (the
+packages and their tests) and `pnpm lint` must also pass. CI runs all four on Linux and Windows,
+with Node 22.13 and 24, for every push to `main` and every pull request.
 
 ## Releasing
 
@@ -450,6 +452,12 @@ Every change lists itself under **Unreleased** in the [Changelog](#changelog). B
 
 What changed in each release, newest first. Changes merged but not released yet are under
 **Unreleased**.
+
+### Unreleased
+
+**Changed**
+- CI builds, type-checks (tests included), tests and lints every push to `main` and every pull
+  request, on Linux and Windows with Node 22.13 and 24; releases type-check too.
 
 ### 0.3.0 — 2026-12-20
 

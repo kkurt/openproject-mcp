@@ -23,7 +23,7 @@ function makeClient(overrides: Record<string, unknown> = {}): HttpClient {
   return new HttpClient({ url: BASE, apiKey: 'secret', backoffBaseMs: 500, timeoutMs: 0, ...overrides });
 }
 
-function errBody(message: string, subErrors: string[] = []): unknown {
+function errBody(message: string, subErrors: string[] = []): Record<string, unknown> {
   return {
     _type: 'Error',
     errorIdentifier: 'urn:openproject-org:api:v3:errors:PropertyConstraintViolation',
@@ -81,7 +81,7 @@ describe('HttpClient retry/backoff', () => {
         return HttpResponse.json({ ok: true });
       }),
     );
-    const sleep = vi.fn(async () => {});
+    const sleep = vi.fn(async (_ms: number) => {});
     const res = await makeClient({ sleep }).get('/rl');
     expect(res).toEqual({ ok: true });
     expect(calls).toBe(3);
@@ -94,7 +94,7 @@ describe('HttpClient retry/backoff', () => {
         HttpResponse.json(errBody('slow'), { status: 429, headers: { 'Retry-After': '2' } }),
       ),
     );
-    const sleep = vi.fn(async () => {});
+    const sleep = vi.fn(async (_ms: number) => {});
     const err = (await makeClient({ sleep, maxRetries: 2 }).get('/rl2').catch((e) => e)) as RateLimitError;
     expect(err).toBeInstanceOf(RateLimitError);
     expect(err.retryAfterMs).toBe(2000);
@@ -110,7 +110,7 @@ describe('HttpClient retry/backoff', () => {
         return HttpResponse.json({ ok: true });
       }),
     );
-    const sleep = vi.fn(async () => {});
+    const sleep = vi.fn(async (_ms: number) => {});
     expect(await makeClient({ sleep }).get('/srv')).toEqual({ ok: true });
     expect(calls).toBe(2);
   });
@@ -119,7 +119,7 @@ describe('HttpClient retry/backoff', () => {
     const fetchImpl = vi.fn(async () => {
       throw new Error('ECONNRESET');
     });
-    const sleep = vi.fn(async () => {});
+    const sleep = vi.fn(async (_ms: number) => {});
     const client = new HttpClient({ url: BASE, apiKey: 'k', fetchImpl, sleep, maxRetries: 2, timeoutMs: 0 });
     const err = (await client.get('/x').catch((e) => e)) as NetworkError;
     expect(err).toBeInstanceOf(NetworkError);
@@ -199,7 +199,7 @@ describe('HttpClient write retries', () => {
         return HttpResponse.json(errBody('Bad gateway'), { status: 502 });
       }),
     );
-    const sleep = vi.fn(async () => {});
+    const sleep = vi.fn(async (_ms: number) => {});
     const err = (await makeClient({ sleep }).post('/work_packages/1/activities', {}).catch((e) => e)) as ServerError;
     expect(err).toBeInstanceOf(ServerError);
     expect(err.message).toMatch(NOTE);
@@ -211,7 +211,7 @@ describe('HttpClient write retries', () => {
     const fetchImpl = vi.fn(async () => {
       throw new Error('ECONNRESET');
     });
-    const sleep = vi.fn(async () => {});
+    const sleep = vi.fn(async (_ms: number) => {});
     const client = new HttpClient({ url: BASE, apiKey: 'k', fetchImpl, sleep, timeoutMs: 0 });
     const err = (await client.patch('/work_packages/1', { lockVersion: 1 }).catch((e) => e)) as NetworkError;
     expect(err).toBeInstanceOf(NetworkError);

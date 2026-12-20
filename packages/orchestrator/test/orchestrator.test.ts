@@ -51,8 +51,8 @@ function makeClient(summaries: WorkPackageSummaryDTO[]) {
   return {
     listAllWorkPackages: vi.fn(async () => summaries),
     getWorkPackage: vi.fn(async (id: number) => detail(id)),
-    addComment: vi.fn(async () => ({ id: 1, author: 'me', comment: '', createdAt: null })),
-    updateStatus: vi.fn(async (id: number) => summary(id)),
+    addComment: vi.fn(async (_id: number, _markdown: string) => ({ id: 1, author: 'me', comment: '', createdAt: null })),
+    updateStatus: vi.fn(async (id: number, _status: string) => summary(id)),
   };
 }
 

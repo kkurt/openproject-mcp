@@ -483,7 +483,7 @@ Every change lists itself under **Unreleased** in the [Changelog](#changelog). B
 What changed in each release, newest first. Changes merged but not released yet are under
 **Unreleased**.
 
-### Unreleased
+### 0.4.0 — 2026-12-21
 
 **Added**
 - `openproject-agent mcp` starts the MCP server (arguments go to it), so

@@ -1,5 +1,6 @@
-// Copy the root package.json version into every workspace package, the code-level VERSION
-// and the README install command (a prerelease leaves the README on the stable release).
+// Copy the root package.json version into every workspace package, the code-level VERSION,
+// server.json (MCP Registry entry) and the README install command (a prerelease leaves the
+// README on the stable release).
 // Runs as the `version` lifecycle script of `npm version`, which then commits and tags vX.Y.Z.
 // `--check` writes nothing and exits 1 if any of those files is out of step (used by CI).
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -33,6 +34,8 @@ function main() {
     sync(join(root, 'packages', entry.name, 'package.json'), /"version":\s*"[^"]*"/, `"version": "${version}"`);
   }
   sync(join(root, 'packages', 'core', 'src', 'version.ts'), /export const VERSION = '[^']*';/, `export const VERSION = '${version}';`);
+  // The server's version and its npm package's version.
+  sync(join(root, 'server.json'), /"version":\s*"[^"]*"/g, `"version": "${version}"`);
   if (version.includes('-')) {
     if (!check) console.log(`README.md keeps the stable install URL (${version} is a prerelease)`);
   } else {

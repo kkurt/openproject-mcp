@@ -11,6 +11,8 @@ import { build } from 'esbuild';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const { version, engines } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+// The MCP Registry checks that the npm package names the server it lists.
+const { name: mcpName } = JSON.parse(readFileSync(join(root, 'server.json'), 'utf8'));
 const releaseDir = join(root, 'release');
 const stage = join(releaseDir, 'stage');
 const REPO_URL = 'https://github.com/kkurt/openproject-mcp';
@@ -98,6 +100,7 @@ function writePackage(metafile) {
   const pkg = {
     name: 'openproject-agent',
     version,
+    mcpName,
     description: 'OpenProject MCP server for Claude Code, plus a CLI that runs headless Claude Code against work packages.',
     keywords: ['openproject', 'mcp', 'mcp-server', 'model-context-protocol', 'claude', 'claude-code', 'ai-agent', 'project-management', 'work-packages'],
     license: 'MIT',

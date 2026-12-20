@@ -439,15 +439,20 @@ npm version minor -m "chore(release): v%s"   # or patch / major; needs a clean w
 git push --follow-tags
 ```
 
-`npm version` copies the new version into every package, into what `--version` prints and
-into the README install URL (`scripts/sync-version.mjs`), then commits and tags `vX.Y.Z`.
+`npm version` copies the new version into every package, into what `--version` prints, into
+`server.json` and into the README install URL (`scripts/sync-version.mjs`), then commits and
+tags `vX.Y.Z`.
 Keep npm lifecycle scripts enabled (no `--ignore-scripts`): that copy step is one of them, and
 CI rejects a tag whose files are out of step (`node scripts/sync-version.mjs --check`).
 
 The pushed tag runs [`.github/workflows/release.yml`](.github/workflows/release.yml): it
-checks the tag against `package.json`, builds, tests, lints, bundles and smoke-tests the
-tarball, publishes it to npm, and creates the GitHub release with the commits since the
-previous release as notes.
+checks the tag against `package.json`, validates [`server.json`](server.json), builds,
+type-checks, tests, lints, bundles and smoke-tests the tarball, publishes it to npm, creates
+the GitHub release with the commits since the previous release as notes, and lists a stable
+release in the [MCP Registry](https://registry.modelcontextprotocol.io) as
+`io.github.kkurt/openproject-agent` (GitHub OIDC login; `mcp-publisher` is pinned and its
+signature verified). A failed run can be re-run: steps whose result is already out are
+skipped.
 
 For a release candidate, `npm version prerelease --preid rc -m "chore(release): v%s"` gives
 `X.Y.Z-rc.N`: it is published under the npm `next` dist-tag (`npm install -g
@@ -473,6 +478,8 @@ What changed in each release, newest first. Changes merged but not released yet 
 - `openproject-agent mcp` starts the MCP server (arguments go to it), so
   `npx -y openproject-agent mcp` runs it without installing anything.
 - npm keywords, so the package shows up in npm searches for OpenProject and MCP.
+- Listed in the [MCP Registry](https://registry.modelcontextprotocol.io) as
+  `io.github.kkurt/openproject-agent`; each stable release is published there.
 
 **Changed**
 - CI builds, type-checks (tests included), tests and lints every push to `main` and every pull

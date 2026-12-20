@@ -1,0 +1,63 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.kkurt/openproject-agent",
+  "title": "OpenProject Agent",
+  "description": "OpenProject work packages for AI agents: find, read, comment, update and log time, with dry runs.",
+  "websiteUrl": "https://github.com/kkurt/openproject-mcp#readme",
+  "repository": {
+    "url": "https://github.com/kkurt/openproject-mcp",
+    "source": "github"
+  },
+  "version": "0.3.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "openproject-agent",
+      "version": "0.3.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp",
+          "description": "Start the MCP server (the package also ships a CLI)."
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "OPENPROJECT_URL",
+          "description": "Base URL of your OpenProject instance, e.g. https://openproject.example.com",
+          "isRequired": true,
+          "format": "string"
+        },
+        {
+          "name": "OPENPROJECT_API_KEY",
+          "description": "OpenProject API key (My account > Access tokens > API)",
+          "isRequired": true,
+          "isSecret": true,
+          "format": "string"
+        },
+        {
+          "name": "OPENPROJECT_READONLY",
+          "description": "true refuses every write; dry runs still work",
+          "default": "false",
+          "format": "boolean"
+        },
+        {
+          "name": "OPENPROJECT_PROTECTED_TRANSITIONS",
+          "description": "Comma-separated statuses whose transitions always need a human",
+          "default": "Closed,Rejected",
+          "format": "string"
+        },
+        {
+          "name": "OPENPROJECT_START_STATUS",
+          "description": "Status that start_work_package moves a work package to",
+          "default": "In progress",
+          "format": "string"
+        }
+      ]
+    }
+  ]
+}

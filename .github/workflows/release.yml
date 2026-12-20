@@ -1,5 +1,7 @@
 # Publishes the self-contained openproject-agent-<version>.tgz to npm and as a GitHub
-# release whenever a vX.Y.Z tag is pushed (see "Releasing" in README.md).
+# release whenever a vX.Y.Z tag is pushed, then lists a stable release in the MCP Registry
+# (see "Releasing" in README.md). Every publishing step can be re-run: a re-run skips what
+# is already out.
 name: Release
 
 on:
@@ -8,7 +10,7 @@ on:
 
 permissions:
   contents: write # create the release and upload its asset
-  id-token: write # npm trusted publishing (OIDC): no npm token is stored anywhere
+  id-token: write # npm trusted publishing and the MCP Registry login (OIDC): no token is stored anywhere
 
 jobs:
   release:
@@ -36,6 +38,28 @@ jobs:
             exit 1
           fi
           node scripts/sync-version.mjs --check
+
+      # The MCP Registry entry is checked before anything is published.
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Download and verify mcp-publisher
+        env:
+          MCP_PUBLISHER_VERSION: v1.8.41
+        run: |
+          set -euo pipefail
+          archive=mcp-publisher_linux_amd64.tar.gz
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$RUNNER_TEMP/$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$RUNNER_TEMP/$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$RUNNER_TEMP/$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$RUNNER_TEMP/$archive"
+          tar xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" mcp-publisher
+
+      - name: Validate server.json
+        run: '"$RUNNER_TEMP/mcp-publisher" validate server.json'
 
       - run: pnpm install --frozen-lockfile
 
@@ -92,7 +116,31 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # A re-run (e.g. after a failed Registry step) keeps the release that is already out.
+          if gh release view "$GITHUB_REF_NAME" --json tagName > /dev/null; then
+            echo "The GitHub release $GITHUB_REF_NAME already exists; not creating it again."
+            exit 0
+          fi
           prerelease=()
           case "$GITHUB_REF_NAME" in *-*) prerelease=(--prerelease) ;; esac
           gh release create "$GITHUB_REF_NAME" release/openproject-agent-*.tgz \
             --title "$GITHUB_REF_NAME" --notes-file release-notes.md --verify-tag "${prerelease[@]}"
+
+      # Last, so a Registry outage never holds back npm or the GitHub release. Stable only.
+      - name: Publish to the MCP Registry
+        if: ${{ !contains(github.ref_name, '-') }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          name="$(node -p "require('./server.json').name")"
+          # The Registry checks the npm package's mcpName, and a new version can take minutes to show.
+          for attempt in $(seq 1 30); do
+            if [ "$(npm view "openproject-agent@$version" mcpName)" = "$name" ]; then break; fi
+            if [ "$attempt" = 30 ]; then
+              echo "::error::openproject-agent@$version does not show mcpName $name on npm after 10 minutes."
+              exit 1
+            fi
+            sleep 20
+          done
+          "$RUNNER_TEMP/mcp-publisher" login github-oidc
+          "$RUNNER_TEMP/mcp-publisher" publish

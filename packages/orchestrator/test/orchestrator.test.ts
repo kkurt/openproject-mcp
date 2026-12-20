@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { OpenProjectClient, WorkPackageDetailDTO, WorkPackageSummaryDTO } from '@openproject-agent/core';
+import { ServerError, type OpenProjectClient, type WorkPackageDetailDTO, type WorkPackageSummaryDTO } from '@openproject-agent/core';
 import {
   StateStore,
   createLogger,
@@ -224,5 +224,22 @@ describe('runOrchestrator', () => {
     expect(result.failed).toBe(1);
     expect(state.get(42)?.status).toBe('failed');
     expect(state.get(42)?.error).toContain('claude crashed');
+  });
+
+  it('an unconfirmed result comment leaves the status alone, needs review, and the run goes on', async () => {
+    const client = makeClient([summary(42), summary(43)]);
+    client.addComment.mockImplementationOnce(async () => {
+      throw new ServerError('Bad gateway. The request may have reached OpenProject.', 502);
+    });
+    const runAgent = agentReturning('{"result":"done","summary":"fixed it"}');
+    const result = await runOrchestrator(deps(client, makeConfig(), runAgent), { dryRun: false, yes: true });
+
+    expect(runAgent).toHaveBeenCalledTimes(2);
+    expect(client.updateStatus.mock.calls).not.toContainEqual([42, 'Developed']);
+    // Terminal, so the next run does not run the agent and comment again.
+    expect(state.get(42)?.status).toBe('needs_review');
+    expect(state.get(42)?.error).toMatch(/result comment not confirmed: Bad gateway/);
+    expect(state.get(43)?.status).toBe('done');
+    expect(result).toMatchObject({ processed: 2, done: 1, needsReview: 1 });
   });
 });

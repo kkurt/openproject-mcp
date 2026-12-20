@@ -113,15 +113,21 @@ export async function runOrchestrator(deps: RunDeps, options: RunOptions): Promi
       logger.warn(`Agent for WP ${wp.id} was terminated (${runnerResult.killedReason}).`);
     }
 
-    await finalize(client, config, wp, report, { dryRun: options.dryRun, logger });
+    const finalized = await finalize(client, config, wp, report, { dryRun: options.dryRun, logger });
 
-    const status = terminalStatus(report.result);
+    // An unconfirmed result comment needs a person: a terminal status keeps the next run from redoing it.
+    const status = finalized.commentError ? 'needs_review' : terminalStatus(report.result);
     const errorNote =
-      runnerResult.killedReason
-        ? `terminated: ${runnerResult.killedReason}`
-        : report.result === 'unknown'
-          ? 'no structured result block; needs human review'
-          : undefined;
+      [
+        finalized.commentError ? `result comment not confirmed: ${finalized.commentError}` : undefined,
+        runnerResult.killedReason
+          ? `terminated: ${runnerResult.killedReason}`
+          : report.result === 'unknown'
+            ? 'no structured result block; needs human review'
+            : undefined,
+      ]
+        .filter(Boolean)
+        .join('; ') || undefined;
     await state.set(wp.id, {
       status,
       finishedAt: now(),

@@ -448,6 +448,9 @@ What changed in each release, newest first. Changes merged but not released yet 
   no longer sent again after a server error (5xx) or a network failure, which could create
   duplicates or append the same text twice. The error now says the change may have been applied.
   Rate-limited writes (429) are still retried, and reads are retried as before.
+- Orchestrator: when the result comment cannot be confirmed (server or network error), the run no
+  longer stops. The work package's status is left alone, it is recorded as `needs_review` with the
+  error, and the run goes on; the next run does not redo it and comment again.
 - `get_attachment` sends the API key only to the OpenProject server, never to another host a
   download link points to.
 - OpenProject served under a sub-path (e.g. `https://host/openproject`): attachment downloads,

@@ -3,7 +3,7 @@
  * advance per config.statusFlow. All writes are gated by dryRun and never touch
  * protected transitions. In dry-run mode NO OpenProject write call is made.
  */
-import type { OpenProjectClient, WorkPackageDetailDTO } from '@openproject-agent/core';
+import { OpenProjectError, type OpenProjectClient, type WorkPackageDetailDTO } from '@openproject-agent/core';
 import { maskSecret, type AppConfig } from './config.js';
 import type { Logger } from './logger.js';
 import type { AgentReport } from './report.js';
@@ -83,6 +83,8 @@ export async function markStart(
 export interface FinalizeResult {
   commented: boolean;
   statusChanged: string | null;
+  /** Why the result comment was not confirmed (it may still have been posted); the status was left alone. */
+  commentError?: string;
 }
 
 /** Post the review comment and advance status based on the agent's result. */
@@ -100,7 +102,16 @@ export async function finalize(
   if (ctx.dryRun) {
     ctx.logger.info(`[dry-run] would comment on WP ${wp.id} (${comment.length} chars)`);
   } else {
-    await client.addComment(wp.id, comment);
+    try {
+      await client.addComment(wp.id, comment);
+    } catch (err) {
+      // An API failure may still have posted the comment (writes are not resent):
+      // leave the status alone and let a person check, instead of aborting the run.
+      if (!(err instanceof OpenProjectError)) throw err;
+      ctx.logger.warn(`Could not confirm the result comment on WP ${wp.id}: ${err.message}`);
+      result.commentError = err.message;
+      return result;
+    }
     result.commented = true;
   }
 

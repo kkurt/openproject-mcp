@@ -126,6 +126,10 @@ export interface CreateWorkPackageParams {
   priority?: string;
   /** Parent work package id. */
   parentId?: number;
+  /** Sprint name or id (one of the project's sprints). */
+  sprint?: string;
+  /** Version name or id (one of the project's versions). */
+  version?: string;
   /** Custom field values keyed by customField<N> or display name; list fields take option names or ids. */
   customFields?: Record<string, CustomFieldInput>;
 }
@@ -161,6 +165,10 @@ export interface UpdateWorkPackageParams {
   responsible?: string | null;
   /** Parent work package id; null detaches from the parent. */
   parentId?: number | null;
+  /** Sprint name or id (one of the project's sprints); null takes the work package out of its sprint. */
+  sprint?: string | null;
+  /** Version name or id (one of the project's versions); null clears the version. */
+  version?: string | null;
   /**
    * Custom field values keyed by `customField<N>` or display name. List fields take
    * option titles or ids (an array for multi-select); null clears.
@@ -185,6 +193,8 @@ export interface EditableWorkPackageFields {
   assignee: string | null;
   responsible: string | null;
   parentId: number | null;
+  sprint: string | null;
+  version: string | null;
 }
 
 export type CustomFieldInput = string | number | boolean | null | Array<string | number>;
@@ -256,6 +266,10 @@ export interface WorkPackageDetailDTO extends WorkPackageSummaryDTO {
   dueDate: string | null;
   estimatedHours: number | null;
   percentageDone: number | null;
+  /** Sprint name; null when the work package is in no sprint. */
+  sprint: string | null;
+  /** Version name; null when it has none. */
+  version: string | null;
   /** Needed for any subsequent PATCH; OpenProject rejects updates without it. */
   lockVersion: number;
   customFields: Record<string, unknown>;
@@ -296,6 +310,30 @@ export interface AssigneeDTO {
   name: string;
   /** HAL `_type`: "User", "Group" or "PlaceholderUser". */
   type: string;
+}
+
+/** A sprint a project can plan work packages into (OpenProject 18+). */
+export interface SprintDTO {
+  id: number;
+  name: string;
+  /** "in_planning", "active" or "completed". */
+  status: string | null;
+  /** YYYY-MM-DD. */
+  startDate: string | null;
+  /** YYYY-MM-DD. */
+  finishDate: string | null;
+}
+
+/** A version (release) available to a project, its own or shared with it. */
+export interface VersionDTO {
+  id: number;
+  name: string;
+  /** "open", "locked" or "closed". */
+  status: string | null;
+  /** YYYY-MM-DD. */
+  startDate: string | null;
+  /** YYYY-MM-DD. */
+  endDate: string | null;
 }
 
 export interface StatusTransitionDTO {

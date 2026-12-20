@@ -9,10 +9,12 @@ import {
   groupHal,
   halCollection,
   priorityHal,
+  sprintHal,
   statusHal,
   typeHal,
   userHal,
   validationErrorHal,
+  versionHal,
   workPackageHal,
 } from './fixtures.js';
 
@@ -1102,5 +1104,97 @@ describe('boards', () => {
     expect(queryId).toBe('55');
     expect(scopedProject).toBe('demo');
     expect(page.elements[0]?.id).toBe(287);
+  });
+});
+
+describe('sprints and versions', () => {
+  const sprints = [sprintHal(3, 'Sprint 11', 'active'), sprintHal(4, 'Sprint 12', 'in_planning')];
+  const versions = [versionHal(7, 'v1.0', 'open'), versionHal(8, 'v2.0', 'locked')];
+  const filtersOf = (url: string): unknown[] => JSON.parse(new URL(url).searchParams.get('filters') ?? '[]') as unknown[];
+
+  it('lists the sprints and versions available in a project, walking pages', async () => {
+    const offsets: number[] = [];
+    server.use(
+      http.get(`${BASE}/api/v3/projects/demo/sprints`, ({ request }) => {
+        const offset = Number(new URL(request.url).searchParams.get('offset'));
+        offsets.push(offset);
+        return HttpResponse.json(halCollection([sprints[offset - 1]], { total: 2, count: 1, pageSize: 1, offset }));
+      }),
+      http.get(`${BASE}/api/v3/projects/demo/versions`, () => HttpResponse.json(halCollection(versions))),
+    );
+    const client = makeClient();
+    expect(await client.listSprints('demo')).toEqual([
+      { id: 3, name: 'Sprint 11', status: 'active', startDate: '2026-12-14', finishDate: '2026-12-27' },
+      { id: 4, name: 'Sprint 12', status: 'in_planning', startDate: '2026-12-14', finishDate: '2026-12-27' },
+    ]);
+    expect(offsets).toEqual([1, 2]);
+    expect(await client.listVersions('demo')).toEqual([
+      { id: 7, name: 'v1.0', status: 'open', startDate: null, endDate: '2027-01-31' },
+      { id: 8, name: 'v2.0', status: 'locked', startDate: null, endDate: '2027-01-31' },
+    ]);
+  });
+
+  it('a sprint or version name, an id and "none" become filters', async () => {
+    const seen: unknown[][] = [];
+    server.use(
+      http.get(`${BASE}/api/v3/projects/demo/sprints`, () => HttpResponse.json(halCollection(sprints))),
+      http.get(`${BASE}/api/v3/projects/demo/work_packages`, ({ request }) => {
+        seen.push(filtersOf(request.url));
+        return HttpResponse.json(halCollection([]));
+      }),
+    );
+    const client = makeClient();
+    await client.listWorkPackages('demo', { sprint: 'sprint 11', version: 'none' });
+    // No versions handler: an id needs no lookup.
+    await client.listWorkPackages('demo', { sprint: 'none', version: '8' });
+    expect(seen[0]).toContainEqual({ sprint: { operator: '=', values: ['3'] } });
+    expect(seen[0]).toContainEqual({ version: { operator: '!*', values: [] } });
+    expect(seen[1]).toContainEqual({ sprint: { operator: '!*', values: [] } });
+    expect(seen[1]).toContainEqual({ version: { operator: '=', values: ['8'] } });
+  });
+
+  it('an unknown sprint name lists the known ones', async () => {
+    server.use(http.get(`${BASE}/api/v3/projects/demo/sprints`, () => HttpResponse.json(halCollection(sprints))));
+    await expect(makeClient().listWorkPackages('demo', { sprint: 'Sprint 99' })).rejects.toThrow(
+      "Unknown sprint: 'Sprint 99'. Known: Sprint 11, Sprint 12",
+    );
+  });
+
+  it('editWorkPackage plans into a sprint and a version by name, and null takes it out', async () => {
+    const patches: Array<Record<string, unknown>> = [];
+    server.use(
+      http.get(`${BASE}/api/v3/work_packages/42`, () =>
+        HttpResponse.json(workPackageHal({ _links: { sprint: { href: '/api/v3/sprints/4', title: 'Sprint 12' }, version: { href: null } } })),
+      ),
+      http.get(`${BASE}/api/v3/projects/3/sprints`, () => HttpResponse.json(halCollection(sprints))),
+      http.get(`${BASE}/api/v3/projects/3/versions`, () => HttpResponse.json(halCollection(versions))),
+      http.patch(`${BASE}/api/v3/work_packages/42`, async ({ request }) => {
+        patches.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json(workPackageHal());
+      }),
+    );
+    const client = makeClient();
+    const res = await client.editWorkPackage(42, { sprint: 'Sprint 11', version: 'V2.0' });
+    expect(patches[0]?.['_links']).toEqual({ sprint: { href: '/api/v3/sprints/3' }, version: { href: '/api/v3/versions/8' } });
+    expect(res.changes.sprint).toEqual({ from: 'Sprint 12', to: 'Sprint 11' });
+    expect(res.changes.version).toEqual({ from: null, to: 'v2.0' });
+    await client.editWorkPackage(42, { sprint: null });
+    expect(patches[1]?.['_links']).toEqual({ sprint: { href: null } });
+  });
+
+  it('createWorkPackage plans the new work package into a sprint and a version', async () => {
+    let posted: Record<string, unknown> = {};
+    server.use(
+      http.get(`${BASE}/api/v3/types`, () => HttpResponse.json(halCollection([typeHal(1, 'Task')]))),
+      http.get(`${BASE}/api/v3/projects/demo/sprints`, () => HttpResponse.json(halCollection(sprints))),
+      http.post(`${BASE}/api/v3/projects/demo/work_packages`, async ({ request }) => {
+        posted = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(workPackageHal({ id: 301 }));
+      }),
+    );
+    await makeClient().createWorkPackage('demo', { type: 'Task', subject: 'S', sprint: 'Sprint 12', version: '7' });
+    const links = posted['_links'] as Record<string, unknown>;
+    expect(links['sprint']).toEqual({ href: '/api/v3/sprints/4' });
+    expect(links['version']).toEqual({ href: '/api/v3/versions/7' });
   });
 });

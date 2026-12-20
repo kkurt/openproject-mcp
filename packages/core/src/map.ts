@@ -15,10 +15,12 @@ import type {
   ProjectDTO,
   RelationDTO,
   SchemaFieldDTO,
+  SprintDTO,
   StatusDTO,
   TypeDTO,
   UserDTO,
   ValidationErrorDTO,
+  VersionDTO,
   WorkPackageDetailDTO,
   WorkPackageSchemaDTO,
   WorkPackageSummaryDTO,
@@ -125,6 +127,8 @@ export function mapEditableFields(hal: HalResource): EditableWorkPackageFields {
     assignee: linkTitle(hal, 'assignee'),
     responsible: linkTitle(hal, 'responsible'),
     parentId: idFromHref(linkHref(hal, 'parent')),
+    sprint: linkTitle(hal, 'sprint'),
+    version: linkTitle(hal, 'version'),
   };
 }
 
@@ -248,6 +252,28 @@ export function mapAssignee(hal: HalResource): AssigneeDTO {
   };
 }
 
+/** A sprint; its status link is a URN such as `urn:openproject-org:api:v3:sprints:status:active`. */
+export function mapSprint(hal: HalResource): SprintDTO {
+  const status = linkHref(hal, 'status');
+  return {
+    id: hal.id ?? idFromHref(linkHref(hal, 'self')) ?? 0,
+    name: str(hal['name']) ?? '',
+    status: status ? (status.split(':').pop() ?? null) : null,
+    startDate: str(hal['startDate']),
+    finishDate: str(hal['finishDate']),
+  };
+}
+
+export function mapVersion(hal: HalResource): VersionDTO {
+  return {
+    id: hal.id ?? idFromHref(linkHref(hal, 'self')) ?? 0,
+    name: str(hal['name']) ?? '',
+    status: str(hal['status']),
+    startDate: str(hal['startDate']),
+    endDate: str(hal['endDate']),
+  };
+}
+
 // --- work package detail assembly ------------------------------------------
 
 /** Custom field values keyed by `customField<N>`; link fields map to titles (an array for multi-select). */
@@ -330,6 +356,8 @@ export function mapWorkPackageDetail(
     startDate: str(hal['startDate']),
     estimatedHours: iso8601ToHours(hal['estimatedTime']),
     percentageDone: num(hal['percentageDone']),
+    sprint: linkTitle(hal, 'sprint'),
+    version: linkTitle(hal, 'version'),
     lockVersion: num(hal['lockVersion']) ?? 0,
     customFields: collectCustomFields(hal),
     comments: parts.comments,

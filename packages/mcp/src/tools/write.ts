@@ -175,8 +175,8 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
       title: 'Create work package',
       description:
         'Create a new work package (e.g. capture a requirement or bug from a conversation). ' +
-        'Resolves type/priority names and the assignee ("me", id, or exact name/login). If the project has ' +
-        'required custom fields, pass ' +
+        'Resolves type/priority/sprint/version names and the assignee ("me", id, or exact name/login). ' +
+        'If the project has required custom fields, pass ' +
         'them in customFields; get_work_package_schema with projectId + type lists the required fields and ' +
         'their allowedValues. dryRun validates with OpenProject without creating and returns its ' +
         'validationErrors. Honors global read-only mode.',
@@ -191,6 +191,8 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
           .describe('"me", a numeric user id, or an exact name or login (see list_assignees).'),
         priority: z.string().optional().describe('Priority name or id.'),
         parentId: z.number().int().positive().optional().describe('Parent work package id.'),
+        sprint: z.string().optional().describe('Sprint name or id (see list_sprints).'),
+        version: z.string().optional().describe('Version name or id (see list_versions).'),
         customFields: z
           .record(z.string(), customFieldValue)
           .optional()
@@ -201,7 +203,9 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
         dryRun: z.boolean().optional(),
       },
     },
-    async ({ projectId, type, subject, description, assignee, priority, parentId, customFields, dryRun }) => {
+    async ({
+      projectId, type, subject, description, assignee, priority, parentId, sprint, version, customFields, dryRun,
+    }) => {
       const params: CreateWorkPackageParams = {
         type,
         subject,
@@ -209,6 +213,8 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
         ...(assignee ? { assignee } : {}),
         ...(priority ? { priority } : {}),
         ...(parentId != null ? { parentId } : {}),
+        ...(sprint ? { sprint } : {}),
+        ...(version ? { version } : {}),
         ...(customFields ? { customFields } : {}),
       };
       try {
@@ -231,8 +237,8 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
       title: 'Update work package',
       description:
         'Edit fields of a work package: subject, description (replace or append), start/due date, estimate, ' +
-        '% done, priority, assignee, accountable, parent, custom fields. Only the fields you pass change; null ' +
-        'clears a field. Status is NOT changed here (use update_work_package_status). When replacing the ' +
+        '% done, priority, assignee, accountable, parent, sprint, version, custom fields. Only the fields you ' +
+        'pass change; null clears a field. Status is NOT changed here (use update_work_package_status). When replacing the ' +
         'description, pass the lockVersion from get_work_package so a concurrent human edit is reported instead ' +
         'of overwritten. dryRun returns the before/after of each field plus the validation errors OpenProject ' +
         'would raise, without writing.',
@@ -260,6 +266,12 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
           .optional()
           .describe('Accountable user: "me", a numeric user id, an exact name or login, or null to clear.'),
         parentId: z.number().int().positive().nullable().optional().describe('Parent work package id, or null to detach.'),
+        sprint: z
+          .string()
+          .nullable()
+          .optional()
+          .describe('Sprint name or id (see list_sprints), or null to take the work package out of its sprint.'),
+        version: z.string().nullable().optional().describe('Version name or id (see list_versions), or null to clear.'),
         customFields: z
           .record(z.string(), customFieldValue)
           .optional()

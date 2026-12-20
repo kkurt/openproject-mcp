@@ -28,6 +28,11 @@ const filterShape = {
     .optional()
     .describe('"me", "none" (unassigned), a numeric user id, or an exact name or login (see list_assignees).'),
   priority: z.array(z.string()).optional().describe('Priority names or ids.'),
+  sprint: z
+    .string()
+    .optional()
+    .describe('"none" (in no sprint), or a sprint name or id (see list_sprints). Needs OpenProject 18 or later.'),
+  version: z.string().optional().describe('"none" (no version), or a version name or id (see list_versions).'),
   updatedAfter: z.string().optional().describe('ISO timestamp; only WPs updated on/after it.'),
   dueAfter: z.iso
     .date()
@@ -48,6 +53,8 @@ function toParams(args: {
   statuses?: string[];
   assignee?: string;
   priority?: string[];
+  sprint?: string;
+  version?: string;
   updatedAfter?: string;
   dueAfter?: string;
   dueBefore?: string;
@@ -59,6 +66,8 @@ function toParams(args: {
   if (args.statuses) params.statuses = args.statuses;
   if (args.assignee) params.assignee = args.assignee;
   if (args.priority) params.priority = args.priority;
+  if (args.sprint) params.sprint = args.sprint;
+  if (args.version) params.version = args.version;
   if (args.updatedAfter) params.updatedAfter = args.updatedAfter;
   if (args.dueAfter) params.dueAfter = args.dueAfter;
   if (args.dueBefore) params.dueBefore = args.dueBefore;
@@ -172,6 +181,30 @@ export function registerReadTools(server: McpServer, ctx: ToolContext): void {
       inputSchema: { projectId: z.string().min(1).describe('Project id or identifier.') },
     },
     async ({ projectId }) => jsonResult(await ctx.client.listAssignees(projectId)),
+  );
+
+  server.registerTool(
+    'list_sprints',
+    {
+      title: 'List sprints',
+      description:
+        'Sprints of a project (OpenProject 18 or later): id, name, status (in_planning, active, completed), ' +
+        'start and finish dates. Pass a name or id as sprint to filter, create or update work packages.',
+      inputSchema: { projectId: z.string().min(1).describe('Project id or identifier.') },
+    },
+    async ({ projectId }) => jsonResult(await ctx.client.listSprints(projectId)),
+  );
+
+  server.registerTool(
+    'list_versions',
+    {
+      title: 'List versions',
+      description:
+        "Versions (releases) available to a project, its own and those shared with it: id, name, status (open, " +
+        'locked, closed), start and end dates. Pass a name or id as version to filter, create or update work packages.',
+      inputSchema: { projectId: z.string().min(1).describe('Project id or identifier.') },
+    },
+    async ({ projectId }) => jsonResult(await ctx.client.listVersions(projectId)),
   );
 
   server.registerTool(

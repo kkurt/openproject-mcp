@@ -63,6 +63,25 @@ export function noAssigneeFilter(): Filter {
   return { assignee: { operator: '!*', values: [] } };
 }
 
+/** Work packages in one of the given sprints (OpenProject 18+). */
+export function sprintIdFilter(ids: string[]): Filter {
+  return { sprint: { operator: '=', values: ids } };
+}
+
+/** Work packages in no sprint. */
+export function noSprintFilter(): Filter {
+  return { sprint: { operator: '!*', values: [] } };
+}
+
+export function versionIdFilter(ids: string[]): Filter {
+  return { version: { operator: '=', values: ids } };
+}
+
+/** Work packages without a version. */
+export function noVersionFilter(): Filter {
+  return { version: { operator: '!*', values: [] } };
+}
+
 /** Full-text search across subject/description. */
 export function searchFilter(text: string): Filter {
   return { search: { operator: '**', values: [text] } };

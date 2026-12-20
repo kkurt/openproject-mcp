@@ -48,6 +48,10 @@ function makeMockClient(overrides: Record<string, unknown> = {}) {
     listTypes: vi.fn(async () => [{ id: 1, name: 'Bug' }]),
     listAssignees: vi.fn(async () => [{ id: 5, name: 'Ayşe Demir', type: 'User' }]),
     listPriorities: vi.fn(async () => [{ id: 8, name: 'High' }]),
+    listSprints: vi.fn(async () => [
+      { id: 3, name: 'Sprint 11', status: 'active', startDate: '2026-12-14', finishDate: '2026-12-27' },
+    ]),
+    listVersions: vi.fn(async () => [{ id: 7, name: 'v1.0', status: 'open', startDate: null, endDate: '2027-01-31' }]),
     getAllowedStatusTransitions: vi.fn(async () => [{ id: 12, name: 'In progress' }]),
     addComment: vi.fn(async () => ({ id: 100, author: 'Me', comment: 'noted', createdAt: null })),
     updateStatus: vi.fn(async () => summary),
@@ -162,8 +166,10 @@ describe('tool registration', () => {
         'list_boards',
         'list_priorities',
         'list_projects',
+        'list_sprints',
         'list_statuses',
         'list_types',
+        'list_versions',
         'list_work_packages',
         'log_time',
         'start_work_package',
@@ -270,6 +276,30 @@ describe('read tools return compact DTOs', () => {
     const res = await call(mcpClient, 'list_assignees', { projectId: '' });
     expect(res.isError).toBe(true);
     expect(mock.listAssignees).not.toHaveBeenCalled();
+  });
+
+  it("list_sprints and list_versions return the project's sprints and versions", async () => {
+    const { mcpClient, mock } = await harness();
+    const sprints = await call(mcpClient, 'list_sprints', { projectId: 'demo' });
+    expect(sprints.json()).toEqual([
+      { id: 3, name: 'Sprint 11', status: 'active', startDate: '2026-12-14', finishDate: '2026-12-27' },
+    ]);
+    expect(mock.listSprints).toHaveBeenCalledWith('demo');
+    const versions = await call(mcpClient, 'list_versions', { projectId: 'demo' });
+    expect(versions.json()).toEqual([{ id: 7, name: 'v1.0', status: 'open', startDate: null, endDate: '2027-01-31' }]);
+    expect(mock.listVersions).toHaveBeenCalledWith('demo');
+    expect((await call(mcpClient, 'list_sprints', { projectId: '' })).isError).toBe(true);
+  });
+
+  it('list_work_packages and get_next_work_package pass the sprint and version filters', async () => {
+    const { mcpClient, mock } = await harness();
+    await call(mcpClient, 'list_work_packages', { projectId: 'demo', sprint: 'Sprint 11', version: 'none' });
+    expect(mock.listWorkPackages).toHaveBeenLastCalledWith(
+      'demo',
+      expect.objectContaining({ sprint: 'Sprint 11', version: 'none' }),
+    );
+    await call(mcpClient, 'get_next_work_package', { projectId: 'demo', sprint: '3' });
+    expect(mock.listWorkPackages).toHaveBeenLastCalledWith('demo', expect.objectContaining({ sprint: '3' }));
   });
 });
 
@@ -473,6 +503,21 @@ describe('journal / schema / create tools', () => {
     expect(mock.createWorkPackage).toHaveBeenCalledWith('demo', expect.objectContaining({ customFields: { Risk: 'High' } }));
   });
 
+  it('create_work_package passes the sprint and version through', async () => {
+    const { mcpClient, mock } = await harness();
+    await call(mcpClient, 'create_work_package', {
+      projectId: 'demo',
+      type: 'Task',
+      subject: 'X',
+      sprint: 'Sprint 11',
+      version: 'v1.0',
+    });
+    expect(mock.createWorkPackage).toHaveBeenCalledWith(
+      'demo',
+      expect.objectContaining({ sprint: 'Sprint 11', version: 'v1.0' }),
+    );
+  });
+
   it('create_work_package reports a rejected create readably', async () => {
     const { mcpClient } = await harness({
       client: {
@@ -539,6 +584,13 @@ describe('update_work_package', () => {
       assignee: null,
       lockVersion: 3,
     });
+  });
+
+  it('moves a work package into a sprint and clears its version', async () => {
+    const { mcpClient, mock } = await harness();
+    const res = await call(mcpClient, 'update_work_package', { workPackageId: 42, sprint: 'Sprint 11', version: null });
+    expect(res.isError).toBe(false);
+    expect(mock.editWorkPackage).toHaveBeenCalledWith(42, { sprint: 'Sprint 11', version: null });
   });
 
   it('refuses an update with no fields', async () => {

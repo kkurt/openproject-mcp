@@ -124,3 +124,33 @@ export function formHal(allowed: Array<{ id: number; name: string }>): Record<st
     },
   };
 }
+
+/** A sprint as `/projects/{id}/sprints` returns it; its status is a URN link. */
+export function sprintHal(id: number, name: string, status: string): Record<string, unknown> {
+  return {
+    _type: 'Sprint',
+    id,
+    name,
+    startDate: '2026-12-14',
+    finishDate: '2026-12-27',
+    _links: {
+      self: { href: `/api/v3/sprints/${id}`, title: name },
+      status: { href: `urn:openproject-org:api:v3:sprints:status:${status}`, title: status },
+      definingWorkspace: { href: '/api/v3/projects/3', title: 'Demo Project' },
+    },
+  };
+}
+
+/** A version as `/projects/{id}/versions` returns it. */
+export function versionHal(id: number, name: string, status: string): Record<string, unknown> {
+  return {
+    _type: 'Version',
+    id,
+    name,
+    status,
+    sharing: 'none',
+    startDate: null,
+    endDate: '2027-01-31',
+    _links: { self: { href: `/api/v3/versions/${id}`, title: name }, definingProject: { href: '/api/v3/projects/3' } },
+  };
+}

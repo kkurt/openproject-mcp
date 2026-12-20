@@ -12,14 +12,18 @@ import {
   closedStatusFilter,
   dueDateBetweenFilter,
   noAssigneeFilter,
+  noSprintFilter,
+  noVersionFilter,
   openStatusFilter,
   priorityIdFilter,
   searchFilter,
   serializeFilters,
   serializeSortBy,
+  sprintIdFilter,
   statusIdFilter,
   typeIdFilter,
   updatedAfterFilter,
+  versionIdFilter,
   type Filter,
   type SortBy,
 } from './filters.js';
@@ -38,11 +42,13 @@ import type {
   PriorityDTO,
   ProjectDTO,
   RelationDTO,
+  SprintDTO,
   StatusDTO,
   StatusTransitionDTO,
   TypeDTO,
   UpdateWorkPackageParams,
   UserDTO,
+  VersionDTO,
   WorkPackageChanges,
   WorkPackageCollectionResult,
   WorkPackageCreatePreview,
@@ -65,6 +71,10 @@ export interface ListWorkPackagesParams {
   assignee?: string;
   /** Priority names or ids. */
   priority?: string[];
+  /** "none" (in no sprint), or the name or id of one of the project's sprints. */
+  sprint?: string;
+  /** "none" (no version), or the name or id of one of the project's versions. */
+  version?: string;
   /** ISO timestamp; only work packages updated on/after it. */
   updatedAfter?: string;
   /** YYYY-MM-DD; only work packages due on/after it. Work packages without a due date are left out. */
@@ -229,6 +239,29 @@ export class OpenProjectClient {
     return col._embedded?.elements ?? [];
   }
 
+  // --- sprints and versions -----------------------------------------------
+
+  /** The sprints a project can plan work packages into (OpenProject 18+). */
+  async listSprints(projectId: string | number): Promise<SprintDTO[]> {
+    return (await this.allElements(`/projects/${encodeURIComponent(String(projectId))}/sprints`)).map(map.mapSprint);
+  }
+
+  /** The versions available to a project: its own and those shared with it. */
+  async listVersions(projectId: string | number): Promise<VersionDTO[]> {
+    return (await this.allElements(`/projects/${encodeURIComponent(String(projectId))}/versions`)).map(map.mapVersion);
+  }
+
+  /** Every element of a collection, page by page. */
+  private async allElements(path: string): Promise<HalResource[]> {
+    const all: HalResource[] = [];
+    for (let offset = 1; ; offset += 1) {
+      const col = await this.http.get<HalCollection>(path, { query: { pageSize: 200, offset } });
+      const page = col._embedded?.elements ?? [];
+      all.push(...page);
+      if (page.length === 0 || all.length >= col.total) return all;
+    }
+  }
+
   // --- boards (OpenProject stores boards as grids) -------------------------
 
   /** List boards. Optionally restrict to one project (by identifier). */
@@ -332,6 +365,18 @@ export class OpenProjectClient {
     return found.id;
   }
 
+  /** A sprint or version by id (taken as is) or by name (looked up in the project's list). */
+  private async resolveSprintOrVersion(
+    kind: 'sprint' | 'version',
+    value: string,
+    projectId: string | number,
+  ): Promise<{ id: number; name: string }> {
+    if (isNumericId(value)) return { id: Number(value), name: value };
+    const items = kind === 'sprint' ? await this.listSprints(projectId) : await this.listVersions(projectId);
+    const id = this.resolve(items, value, kind);
+    return { id, name: items.find((i) => i.id === id)?.name ?? value };
+  }
+
   private async resolveTypeIds(values: string[]): Promise<string[]> {
     const types = await this.listTypes();
     return values.map((v) => String(this.resolve(types, v, 'type')));
@@ -419,6 +464,18 @@ export class OpenProjectClient {
       filters.push(noAssigneeFilter());
     } else if (params.assignee) {
       filters.push(assigneeIdFilter([String((await this.resolveAssignee(params.assignee, projectId)).id)]));
+    }
+    if (params.sprint?.toLowerCase() === 'none') {
+      filters.push(noSprintFilter());
+    } else if (params.sprint) {
+      const sprint = await this.resolveSprintOrVersion('sprint', params.sprint, projectId);
+      filters.push(sprintIdFilter([String(sprint.id)]));
+    }
+    if (params.version?.toLowerCase() === 'none') {
+      filters.push(noVersionFilter());
+    } else if (params.version) {
+      const version = await this.resolveSprintOrVersion('version', params.version, projectId);
+      filters.push(versionIdFilter([String(version.id)]));
     }
     if (params.updatedAfter) filters.push(updatedAfterFilter(params.updatedAfter));
     if (params.dueAfter || params.dueBefore) {
@@ -686,6 +743,11 @@ export class OpenProjectClient {
     };
     const userHref = async (value: string | null): Promise<string | null> =>
       value === null ? null : (await this.resolveAssignee(value, projectIdOf(id, current))).href;
+    const plan = async (kind: 'sprint' | 'version', value: string | null): Promise<void> => {
+      const target = value === null ? null : await this.resolveSprintOrVersion(kind, value, projectIdOf(id, current));
+      links[kind] = { href: target ? `/api/v3/${kind}s/${target.id}` : null };
+      change(kind, target?.name ?? null);
+    };
 
     if (params.subject !== undefined) {
       body['subject'] = params.subject;
@@ -733,6 +795,8 @@ export class OpenProjectClient {
       links['parent'] = { href: params.parentId === null ? null : `/api/v3/work_packages/${params.parentId}` };
       change('parentId', params.parentId);
     }
+    if (params.sprint !== undefined) await plan('sprint', params.sprint);
+    if (params.version !== undefined) await plan('version', params.version);
     if (params.customFields && Object.keys(params.customFields).length > 0) {
       const custom = await buildCustomFieldPatch(await this.editFormSchema(id, current), current, params.customFields, {
         resolveUserId: (value) => this.resolveAssigneeId(value),
@@ -799,7 +863,7 @@ export class OpenProjectClient {
   }
 
   /**
-   * Translate create params into a POST body. Resolves type/priority names and "me"; custom fields
+   * Translate create params into a POST body. Resolves type/priority/sprint/version names and "me"; custom fields
    * are resolved against the project's create form, which lists the allowed options.
    */
   private async buildCreate(
@@ -818,6 +882,12 @@ export class OpenProjectClient {
     }
     if (params.parentId != null) {
       links['parent'] = { href: `/api/v3/work_packages/${params.parentId}` };
+    }
+    for (const kind of ['sprint', 'version'] as const) {
+      const value = params[kind];
+      if (value) {
+        links[kind] = { href: `/api/v3/${kind}s/${(await this.resolveSprintOrVersion(kind, value, projectId)).id}` };
+      }
     }
     const body: Record<string, unknown> = { subject: params.subject };
     if (params.description) body['description'] = { format: 'markdown', raw: params.description };

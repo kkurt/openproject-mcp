@@ -173,3 +173,14 @@ describe('mapAttachment', () => {
     );
   });
 });
+
+describe('mapWorkPackageDetail sprint and version', () => {
+  it('names the sprint and version, null when there is none', () => {
+    const parts = { comments: [], relations: [], attachments: [] };
+    const planned = workPackageHal({
+      _links: { sprint: { href: '/api/v3/sprints/3', title: 'Sprint 11' }, version: { href: '/api/v3/versions/7', title: 'v1.0' } },
+    });
+    expect(mapWorkPackageDetail(planned, parts, BASE)).toMatchObject({ sprint: 'Sprint 11', version: 'v1.0' });
+    expect(mapWorkPackageDetail(workPackageHal(), parts, BASE)).toMatchObject({ sprint: null, version: null });
+  });
+});

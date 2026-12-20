@@ -30,6 +30,8 @@ const wp: WorkPackageDetailDTO = {
   dueDate: null,
   estimatedHours: null,
   percentageDone: null,
+  sprint: null,
+  version: null,
   lockVersion: 1,
   customFields: {},
   comments: [{ id: 1, author: 'Bob', comment: 'seen it too', createdAt: '2024-01-01' }],

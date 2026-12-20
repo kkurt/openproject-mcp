@@ -235,27 +235,33 @@ performs a live auth + project-listing round-trip, and ends with a one-line fix 
 **Read:** `list_projects`, `list_work_packages`, `get_work_package`, `get_next_work_package`,
 `list_statuses`, `list_types`, `list_priorities`, `get_allowed_status_transitions`,
 `list_assignees` (who can be assigned work packages in a project: id, name, type),
+`list_sprints` (a project's sprints with status and dates; OpenProject 18 or later),
+`list_versions` (the versions a project can use, its own and shared ones, with status and dates),
 `get_journal` (full change history incl. "Status changed from X to Y" lines),
 `get_work_package_schema` (field types, required/writable, the allowed values of list fields, custom
 fields; by `workPackageId`, or by `projectId` + `type` before creating),
 `get_attachment` (images are returned as viewable image content; text files are inlined).
 
 `list_work_packages` and `get_next_work_package` filter by type, status, priority, assignee
-(`"me"`, `"none"` for unassigned, an id or an exact name), due date (`dueAfter` / `dueBefore`,
-inclusive `YYYY-MM-DD`; work packages without a due date drop out), last update and text. Summaries
-include `dueDate`; e.g. overdue = `{ "projectId": "my-project", "dueBefore": "<yesterday>" }`.
+(`"me"`, `"none"` for unassigned, an id or an exact name), sprint and version (a name, an id, or
+`"none"`), due date (`dueAfter` / `dueBefore`, inclusive `YYYY-MM-DD`; work packages without a due
+date drop out), last update and text. Summaries include `dueDate`; e.g. overdue =
+`{ "projectId": "my-project", "dueBefore": "<yesterday>" }`, the current sprint's open work =
+`{ "projectId": "my-project", "sprint": "Sprint 12" }`. `get_work_package` shows the sprint and
+version too.
 
 **Boards:** `list_boards`, `get_board`, `list_board_column`, `get_next_board_card`
 (boards are status-based Kanban boards; each column is a saved query).
 
 **Write** (each supports a `dryRun` flag and honors global read-only mode):
 `add_comment`, `update_work_package_status`, `start_work_package` (move a WP to the start
-status, default "In progress" — call when you begin work), `create_work_package` (custom fields
-too, e.g. a project's required ones; dryRun returns the validation errors OpenProject would raise),
-`update_work_package` (edit subject, description — replace or append — dates, estimate, % done,
-priority, assignee, accountable, parent and custom fields; `null` clears a field; dryRun returns a
-before/after diff plus the validation errors OpenProject would raise; pass `lockVersion` from
-`get_work_package` to have a concurrent edit reported instead of overwritten),
+status, default "In progress" — call when you begin work), `create_work_package` (sprint, version
+and custom fields too, e.g. a project's required ones; dryRun returns the validation errors
+OpenProject would raise), `update_work_package` (edit subject, description — replace or append —
+dates, estimate, % done, priority, assignee, accountable, parent, sprint, version and custom fields;
+`null` clears a field; dryRun returns a before/after diff plus the validation errors OpenProject
+would raise; pass `lockVersion` from `get_work_package` to have a concurrent edit reported instead
+of overwritten),
 `assign_work_package`, `log_time`.
 
 Wherever a user is set (assignee, accountable), pass `"me"`, a numeric user id, or the exact name
@@ -480,6 +486,10 @@ What changed in each release, newest first. Changes merged but not released yet 
 - npm keywords, so the package shows up in npm searches for OpenProject and MCP.
 - Listed in the [MCP Registry](https://registry.modelcontextprotocol.io) as
   `io.github.kkurt/openproject-agent`; each stable release is published there.
+- Sprints and versions: `list_sprints` (OpenProject 18 or later) and `list_versions`;
+  `list_work_packages` / `get_next_work_package` filter by `sprint` and `version` (a name, an id,
+  or `"none"`); `create_work_package` and `update_work_package` set them (`null` clears on
+  update); `get_work_package` shows both.
 
 **Changed**
 - CI builds, type-checks (tests included), tests and lints every push to `main` and every pull

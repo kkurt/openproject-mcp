@@ -39,6 +39,8 @@ function detail(id: number): WorkPackageDetailDTO {
     dueDate: null,
     estimatedHours: null,
     percentageDone: null,
+    sprint: null,
+    version: null,
     lockVersion: 1,
     customFields: {},
     comments: [],

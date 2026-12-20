@@ -243,8 +243,9 @@ or ids (an array for multi-select):
 { "workPackageId": 348, "customFields": { "Related": ["MetaSync", "MetaAddIn"] }, "dryRun": true }
 ```
 
-When creating, `get_work_package_schema` with `projectId` + `type` shows which fields the project
-requires and the values they accept:
+Before creating, call `get_work_package_schema` with `{ "projectId": "my-project", "type": "Task" }`:
+its `validationErrors` name the fields the project requires that have no default, and `allowedValues`
+the values they accept. Then `create_work_package`:
 
 ```json
 { "projectId": "my-project", "type": "Task", "subject": "Add login audit", "customFields": { "Risk": "High" }, "dryRun": true }

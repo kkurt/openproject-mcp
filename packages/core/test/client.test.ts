@@ -606,6 +606,7 @@ describe('journal / schema / create', () => {
     expect(schema.fields.find((f) => f.key === 'subject')).not.toHaveProperty('allowedValues');
     expect(schema.customFields.find((f) => f.key === 'customField5')).not.toHaveProperty('allowedValues');
     expect(schema).not.toHaveProperty('note');
+    expect(schema).not.toHaveProperty('validationErrors');
   });
 
   it('getWorkPackageSchema falls back to the plain schema on 403', async () => {
@@ -660,6 +661,8 @@ describe('journal / schema / create', () => {
       required: true,
       allowedValues: ['Low', 'High'],
     });
+    // What an empty work package of this type lacks: required fields without a default, or a type the project rejects.
+    expect(schema.validationErrors).toEqual([{ field: 'customField2', message: "Risk can't be blank." }]);
   });
 
   it('createWorkPackage resolves names and POSTs the right body', async () => {

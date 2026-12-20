@@ -104,6 +104,11 @@ export interface WorkPackageSchemaDTO {
   customFields: SchemaFieldDTO[];
   /** Why allowed values are missing, when OpenProject refused the form they come from. */
   note?: string;
+  /**
+   * New work packages only: what OpenProject rejects in an empty work package of this type — the
+   * required fields that have no default (subject included), or a type the project does not allow.
+   */
+  validationErrors?: ValidationErrorDTO[];
 }
 
 export interface CreateWorkPackageParams {

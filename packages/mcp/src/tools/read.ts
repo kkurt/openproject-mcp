@@ -171,8 +171,9 @@ export function registerReadTools(server: McpServer, ctx: ToolContext): void {
         'Field schema for a work package: every field with type, required/writable flags and, for list fields ' +
         '(custom options, type, status, priority), the allowedValues they accept, plus the list of custom fields ' +
         '(customField<N> keys with display names). Pass workPackageId for an existing work package, or projectId ' +
-        'and type before create_work_package to see which fields the project requires. Use before setting ' +
-        'unusual fields.',
+        'and type before create_work_package: then validationErrors lists what an empty work package of that ' +
+        'type lacks (required fields without a default, e.g. a required custom field) or a type the project ' +
+        'rejects. Use before setting unusual fields.',
       inputSchema: {
         workPackageId: z.number().int().positive().optional().describe('Work package id.'),
         projectId: z.string().optional().describe('Project id or identifier (with type, for a new work package).'),

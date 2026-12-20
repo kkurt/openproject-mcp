@@ -428,7 +428,10 @@ export class OpenProjectClient {
     const payloadProject = (form._embedded?.['payload'] as HalResource | undefined)?._links?.['project'];
     const projectHref = Array.isArray(payloadProject) ? payloadProject[0]?.href : payloadProject?.href;
     const schemaHref = `/api/v3/work_packages/schemas/${map.idFromHref(projectHref) ?? projectId}-${typeId}`;
-    return map.mapWorkPackageSchema((form._embedded?.['schema'] ?? {}) as HalResource, schemaHref);
+    return {
+      ...map.mapWorkPackageSchema((form._embedded?.['schema'] ?? {}) as HalResource, schemaHref),
+      validationErrors: map.mapValidationErrors(form),
+    };
   }
 
   async getRelations(id: number | string): Promise<RelationDTO[]> {

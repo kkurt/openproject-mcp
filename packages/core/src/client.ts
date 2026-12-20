@@ -193,9 +193,30 @@ function formSchemaOf(form: HalResource): HalResource {
 /** How many names an unknown-assignee error lists before it only counts the rest. */
 const ASSIGNEE_NAMES_SHOWN = 20;
 
-/** Fold a person's name for an exact match: NFC, Turkish İ/I/ı as i, lower case. */
+/**
+ * Fold a person's name for an exact match: NFC, trimmed, single spaces, Turkish İ/I/ı as i, lower case,
+ * and the i + U+0307 that lower-casing İ elsewhere leaves behind as i.
+ */
 function foldName(name: string): string {
-  return name.normalize('NFC').replace(/[İIı]/g, 'i').toLowerCase();
+  return name
+    .normalize('NFC')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/[İIı]/g, 'i')
+    .toLowerCase()
+    .replace(/i\u0307/g, 'i');
+}
+
+/** The reserved words "me" and "none", in any case and with stray spaces. */
+function isWord(value: string, word: 'me' | 'none'): boolean {
+  return value.trim().toLowerCase() === word;
+}
+
+/** Who a user reference resolved to: the name is the matched person's, or the id as given. */
+interface ResolvedUser {
+  id: number;
+  href: string;
+  name: string;
 }
 
 /** The numeric id of the project a work package belongs to. */
@@ -446,6 +467,12 @@ export class OpenProjectClient {
     return { id, name: items.find((i) => i.id === id)?.name ?? value };
   }
 
+  /** Resolves users against a project's assignee list read at most once, however many names there are. */
+  private assigneeResolver(projectId: string | number): (value: string) => Promise<ResolvedUser> {
+    let assignees: Promise<HalResource[]> | undefined;
+    return (value) => this.resolveAssignee(value, projectId, () => (assignees ??= this.availableAssignees(projectId)));
+  }
+
   private async resolveTypeIds(values: string[]): Promise<string[]> {
     const types = await this.listTypes();
     return values.map((v) => String(this.resolve(types, v, 'type')));
@@ -469,7 +496,7 @@ export class OpenProjectClient {
   }
 
   private async resolveAssigneeId(value: string): Promise<number> {
-    if (value === 'me') return (await this.getCurrentUser()).id;
+    if (isWord(value, 'me')) return (await this.getCurrentUser()).id;
     if (isNumericId(value)) return Number(value);
     throw new NotFoundError(`Cannot resolve user '${value}'. Pass a numeric user id or 'me'.`, 404);
   }
@@ -479,12 +506,29 @@ export class OpenProjectClient {
    * project's available assignees. A name resolves to the match's own href, so a group keeps
    * `/api/v3/groups/<id>`. No match, or more than one, is an error listing the candidates.
    */
-  private async resolveAssignee(value: string, projectId: string | number): Promise<{ id: number; href: string }> {
-    if (value === 'me' || isNumericId(value)) {
-      const id = await this.resolveAssigneeId(value);
-      return { id, href: `/api/v3/users/${id}` };
+  private async resolveAssignee(
+    value: string,
+    projectId: string | number,
+    loadAssignees: () => Promise<HalResource[]> = () => this.availableAssignees(projectId),
+  ): Promise<ResolvedUser> {
+    if (isWord(value, 'me')) {
+      const me = await this.getCurrentUser();
+      return { id: me.id, href: `/api/v3/users/${me.id}`, name: me.name };
     }
-    const people = (await this.availableAssignees(projectId)).map((hal) => {
+    if (isNumericId(value)) return { id: Number(value), href: `/api/v3/users/${value}`, name: value };
+    let assignees: HalResource[];
+    try {
+      assignees = await loadAssignees();
+    } catch (err) {
+      if (!(err instanceof AuthError && err.status === 403)) throw err;
+      throw new AuthError(
+        `Cannot look up '${value}' by name: OpenProject refused this user the assignee list of project ` +
+          `${projectId} (403). Pass "me" or a numeric user id instead.`,
+        403,
+        { cause: err },
+      );
+    }
+    const people = assignees.map((hal) => {
       const dto = map.mapAssignee(hal);
       // The login is matched but never listed (it is often the e-mail address).
       const login = typeof hal['login'] === 'string' ? hal['login'] : null;
@@ -494,11 +538,11 @@ export class OpenProjectClient {
     const matches = people.filter(
       ({ dto, login }) => foldName(dto.name) === wanted || (login !== null && foldName(login) === wanted),
     );
-    if (matches.length === 1) return { id: matches[0]!.dto.id, href: matches[0]!.href };
+    if (matches.length === 1) return { id: matches[0]!.dto.id, href: matches[0]!.href, name: matches[0]!.dto.name };
     if (matches.length > 1) {
       const listed = matches.map(({ dto }) => `${dto.name} (id ${dto.id})`).join(', ');
       throw new NotFoundError(
-        `Assignee '${value}' matches several users in project ${projectId}: ${listed}. Pass the numeric id.`,
+        `Assignee '${value}' matches several assignees in project ${projectId}: ${listed}. Pass the numeric id.`,
         404,
       );
     }
@@ -529,18 +573,18 @@ export class OpenProjectClient {
 
     if (params.types?.length) filters.push(typeIdFilter(await this.resolveTypeIds(params.types)));
     if (params.priority?.length) filters.push(priorityIdFilter(await this.resolvePriorityIds(params.priority)));
-    if (params.assignee === 'none') {
+    if (params.assignee !== undefined && isWord(params.assignee, 'none')) {
       filters.push(noAssigneeFilter());
     } else if (params.assignee) {
       filters.push(assigneeIdFilter([String((await this.resolveAssignee(params.assignee, projectId)).id)]));
     }
-    if (params.sprint?.toLowerCase() === 'none') {
+    if (params.sprint !== undefined && isWord(params.sprint, 'none')) {
       filters.push(noSprintFilter());
     } else if (params.sprint) {
       const sprint = await this.resolveSprintOrVersion('sprint', params.sprint, projectId);
       filters.push(sprintIdFilter([String(sprint.id)]));
     }
-    if (params.version?.toLowerCase() === 'none') {
+    if (params.version !== undefined && isWord(params.version, 'none')) {
       filters.push(noVersionFilter());
     } else if (params.version) {
       const version = await this.resolveSprintOrVersion('version', params.version, projectId);
@@ -559,7 +603,15 @@ export class OpenProjectClient {
     projectId: string | number,
     params: ListWorkPackagesParams = {},
   ): Promise<WorkPackageCollectionResult> {
-    const filters = await this.buildFilters(projectId, params);
+    return this.workPackagePage(projectId, await this.buildFilters(projectId, params), params);
+  }
+
+  /** One page of a project's work packages, for filters already built. */
+  private async workPackagePage(
+    projectId: string | number,
+    filters: Filter[],
+    params: ListWorkPackagesParams,
+  ): Promise<WorkPackageCollectionResult> {
     const query = {
       filters: serializeFilters(filters),
       sortBy: serializeSortBy(params.sortBy ?? DEFAULT_SORT),
@@ -587,8 +639,10 @@ export class OpenProjectClient {
     const pageSize = params.pageSize ?? 100;
     const all: WorkPackageSummaryDTO[] = [];
     let offset = params.offset ?? 1;
+    // Built once, so names (assignee, sprint, ...) are looked up once rather than per page.
+    const filters = await this.buildFilters(projectId, params);
     for (;;) {
-      const page = await this.listWorkPackages(projectId, { ...params, pageSize, offset });
+      const page = await this.workPackagePage(projectId, filters, { ...params, pageSize, offset });
       all.push(...page.elements);
       if (page.elements.length === 0 || all.length >= page.total) break;
       offset += 1;
@@ -810,8 +864,12 @@ export class OpenProjectClient {
       // TS cannot relate a write through a generic key of a mapped type; the cast is sound.
       changes[key] = { from: before[key], to } as WorkPackageChanges[K];
     };
-    const userHref = async (value: string | null): Promise<string | null> =>
-      value === null ? null : (await this.resolveAssignee(value, projectIdOf(id, current))).href;
+    let resolveUser: ((value: string) => Promise<ResolvedUser>) | undefined;
+    const user = async (value: string | null): Promise<ResolvedUser | null> => {
+      if (value === null) return null;
+      resolveUser ??= this.assigneeResolver(projectIdOf(id, current));
+      return resolveUser(value);
+    };
     const plan = async (kind: 'sprint' | 'version', value: string | null): Promise<void> => {
       const target = value === null ? null : await this.resolveSprintOrVersion(kind, value, projectIdOf(id, current));
       links[kind] = { href: target ? `/api/v3/${kind}s/${target.id}` : null };
@@ -852,13 +910,11 @@ export class OpenProjectClient {
       links['priority'] = { href: `/api/v3/priorities/${priorityId}` };
       change('priority', priorities.find((p) => p.id === priorityId)?.name ?? params.priority);
     }
-    if (params.assignee !== undefined) {
-      links['assignee'] = { href: await userHref(params.assignee) };
-      change('assignee', params.assignee);
-    }
-    if (params.responsible !== undefined) {
-      links['responsible'] = { href: await userHref(params.responsible) };
-      change('responsible', params.responsible);
+    for (const key of ['assignee', 'responsible'] as const) {
+      if (params[key] === undefined) continue;
+      const person = await user(params[key]);
+      links[key] = { href: person?.href ?? null };
+      change(key, person?.name ?? null);
     }
     if (params.parentId !== undefined) {
       links['parent'] = { href: params.parentId === null ? null : `/api/v3/work_packages/${params.parentId}` };
@@ -1074,7 +1130,7 @@ export class OpenProjectClient {
 
   /** "me" and ids go to the filter as they are; a name is looked up among the project's assignees. */
   private async timeEntryUserId(user: string, projectId: string | number | undefined): Promise<string> {
-    if (user.toLowerCase() === 'me') return 'me';
+    if (isWord(user, 'me')) return 'me';
     if (isNumericId(user)) return user;
     if (projectId === undefined) {
       throw new UnprocessableError(

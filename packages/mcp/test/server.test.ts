@@ -279,6 +279,18 @@ describe('read tools return compact DTOs', () => {
     expect(mock.listWorkPackages).not.toHaveBeenCalled();
   });
 
+  it('get_next_work_package rejects dueAfter later than dueBefore', async () => {
+    const { mcpClient, mock } = await harness();
+    const res = await call(mcpClient, 'get_next_work_package', {
+      projectId: 'demo',
+      dueAfter: '2026-12-31',
+      dueBefore: '2026-12-01',
+    });
+    expect(res.isError).toBe(true);
+    expect(res.text).toBe('dueAfter (2026-12-31) is later than dueBefore (2026-12-01).');
+    expect(mock.listWorkPackages).not.toHaveBeenCalled();
+  });
+
   it('list_work_packages rejects a malformed date', async () => {
     const { mcpClient, mock } = await harness();
     const res = await call(mcpClient, 'list_work_packages', { projectId: 'demo', dueBefore: '19.12.2026' });

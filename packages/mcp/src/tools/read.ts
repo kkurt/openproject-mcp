@@ -42,8 +42,8 @@ const filterShape = {
     .date()
     .optional()
     .describe(
-      'YYYY-MM-DD; only work packages due on or before it (inclusive). Overdue: yesterday\'s date (with the ' +
-        'default open statuses).',
+      'YYYY-MM-DD; only work packages due on or before it (inclusive). Work packages without a due date are ' +
+        'left out. Overdue: yesterday\'s date (with the default open statuses).',
     ),
   search: z.string().optional().describe('Full-text search over subject/description.'),
 };

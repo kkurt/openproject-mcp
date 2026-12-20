@@ -504,8 +504,15 @@ What changed in each release, newest first. Changes merged but not released yet 
 **Fixed**
 - Relations read from the other end now show the reverse type: the work package that is blocked
   sees `blocked`, not `blocks` (`get_work_package` and the orchestrator prompt).
+- User names: extra spaces, and the `i̇` that lower-casing `İ` elsewhere leaves behind, no longer
+  break an exact match; `"Me"` and `"None"` work in any case.
+- A key that may not read a project's assignee list gets an error saying the name lookup needs it
+  (pass `"me"` or an id instead), not a bare 403.
 
 **Changed**
+- `update_work_package` diffs show the matched person's name for assignee and accountable, and an
+  edit that names both reads the assignee list once; a listing that walks all pages looks names up
+  once, not once per page.
 - CI builds, type-checks (tests included), tests and lints every push to `main` and every pull
   request, on Linux and Windows with Node 22.13 and 24; releases type-check too.
 - New `SECURITY.md` (report vulnerabilities privately through GitHub) and `CONTRIBUTING.md`.

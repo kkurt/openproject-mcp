@@ -147,7 +147,7 @@ describe('assignee names', () => {
   it('an ambiguous name lists the candidates', async () => {
     const state = serveAssign([userHal(6, 'Ali Veli', 'aveli'), userHal(8, 'Ali Veli', 'aliv')]);
     await expect(makeClient().assign(42, 'ali veli')).rejects.toThrow(
-      "Assignee 'ali veli' matches several users in project 3: Ali Veli (id 6), Ali Veli (id 8). Pass the numeric id.",
+      "Assignee 'ali veli' matches several assignees in project 3: Ali Veli (id 6), Ali Veli (id 8). Pass the numeric id.",
     );
     expect(state.patches).toHaveLength(0);
   });
@@ -206,6 +206,84 @@ describe('assignee names', () => {
     );
     await makeClient().listWorkPackages('demo', { assignee: 'Ayşe Demir' });
     expect(JSON.parse(filters) as unknown[]).toContainEqual({ assignee: { operator: '=', values: ['5'] } });
+  });
+
+  it('extra spaces, a lower-cased dotted I and the reserved words in any case are understood', async () => {
+    const state = serveAssign();
+    server.use(http.get(`${BASE}/api/v3/users/me`, () => HttpResponse.json({ _type: 'User', id: 9, name: 'Me Myself', login: 'me' })));
+    const client = makeClient();
+    await client.assign(42, '  Ayşe   Demir ');
+    // 'İnce'.toLowerCase() gives i + U+0307 (combining dot above).
+    await client.assign(42, 'işıl i\u0307nce');
+    await client.assign(42, ' Me ');
+    expect(state.patches.map(assigneeHref)).toEqual(['/api/v3/users/5', '/api/v3/users/7', '/api/v3/users/9']);
+    expect(state.lookups).toBe(2);
+  });
+
+  it('"None" in any case filters unassigned work packages without a lookup', async () => {
+    let filters = '';
+    server.use(
+      http.get(`${BASE}/api/v3/projects/demo/work_packages`, ({ request }) => {
+        filters = new URL(request.url).searchParams.get('filters') ?? '';
+        return HttpResponse.json(halCollection([]));
+      }),
+    );
+    await makeClient().listWorkPackages('demo', { assignee: 'None' });
+    expect(JSON.parse(filters) as unknown[]).toContainEqual({ assignee: { operator: '!*', values: [] } });
+  });
+
+  it('an edit reads the assignee list once and its diff names the matched people', async () => {
+    const state = serveAssign();
+    server.use(http.get(`${BASE}/api/v3/users/me`, () => HttpResponse.json({ _type: 'User', id: 9, name: 'Me Myself', login: 'me' })));
+    const client = makeClient();
+    const res = await client.editWorkPackage(42, { assignee: 'ayşe demir', responsible: 'AVELI' });
+    expect(state.lookups).toBe(1);
+    expect(res.changes.assignee).toEqual({ from: 'Alice', to: 'Ayşe Demir' });
+    expect(res.changes.responsible).toEqual({ from: null, to: 'Ali Veli' });
+    expect((await client.editWorkPackage(42, { assignee: 'me' })).changes.assignee).toEqual({ from: 'Alice', to: 'Me Myself' });
+  });
+
+  it('listAllWorkPackages looks names up once for all pages', async () => {
+    const counts = { assignees: 0, sprints: 0 };
+    const offsets: number[] = [];
+    server.use(
+      http.get(`${BASE}/api/v3/projects/demo/available_assignees`, () => {
+        counts.assignees += 1;
+        return HttpResponse.json(halCollection(defaultAssignees));
+      }),
+      http.get(`${BASE}/api/v3/projects/demo/sprints`, () => {
+        counts.sprints += 1;
+        return HttpResponse.json(halCollection([sprintHal(3, 'Sprint 11', 'active')]));
+      }),
+      http.get(`${BASE}/api/v3/projects/demo/work_packages`, ({ request }) => {
+        const offset = Number(new URL(request.url).searchParams.get('offset'));
+        offsets.push(offset);
+        return HttpResponse.json(halCollection([workPackageHal({ id: 40 + offset })], { total: 2, count: 1, pageSize: 1, offset }));
+      }),
+    );
+    const all = await makeClient().listAllWorkPackages('demo', { assignee: 'Ayşe Demir', sprint: 'Sprint 11', pageSize: 1 });
+    expect(all.map((wp) => wp.id)).toEqual([41, 42]);
+    expect(offsets).toEqual([1, 2]);
+    expect(counts).toEqual({ assignees: 1, sprints: 1 });
+  });
+
+  it('a refused assignee list says the name lookup needs it', async () => {
+    server.use(
+      http.get(`${BASE}/api/v3/work_packages/42`, () => HttpResponse.json(workPackageHal())),
+      http.get(`${BASE}/api/v3/projects/3/available_assignees`, () =>
+        HttpResponse.json(
+          { _type: 'Error', errorIdentifier: 'urn:openproject-org:api:v3:errors:MissingPermission', message: 'You are not authorized to access this resource.' },
+          { status: 403 },
+        ),
+      ),
+    );
+    const err = (await makeClient().assign(42, 'Ayşe Demir').catch((e: unknown) => e)) as Error;
+    expect(err).toBeInstanceOf(AuthError);
+    expect(err.message).toBe(
+      "Cannot look up 'Ayşe Demir' by name: OpenProject refused this user the assignee list of project 3 (403). " +
+        'Pass "me" or a numeric user id instead.',
+    );
+    expect(err.cause).toBeInstanceOf(AuthError);
   });
 });
 
@@ -330,7 +408,7 @@ describe('editWorkPackage', () => {
       estimatedHours: { from: 2, to: 1.5 },
       percentageDone: { from: null, to: 40 },
       priority: { from: 'High', to: 'Immediate' },
-      assignee: { from: 'Alice', to: 'me' },
+      assignee: { from: 'Alice', to: 'Me' },
       responsible: { from: 'Bob', to: null },
       parentId: { from: 40, to: null },
     });

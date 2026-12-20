@@ -240,10 +240,10 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
       description:
         'Edit fields of a work package: subject, description (replace or append), start/due date, estimate, ' +
         '% done, priority, assignee, accountable, parent, sprint, version, custom fields. Only the fields you ' +
-        'pass change; null clears a field. Status is NOT changed here (use update_work_package_status). When replacing the ' +
-        'description, pass the lockVersion from get_work_package so a concurrent human edit is reported instead ' +
-        'of overwritten. dryRun returns the before/after of each field plus the validation errors OpenProject ' +
-        'would raise, without writing.',
+        'pass change; null clears a field. Status is NOT changed here (use update_work_package_status). When ' +
+        'replacing the description, pass the lockVersion from get_work_package so a concurrent human edit is ' +
+        'reported instead of overwritten. dryRun returns the before/after of each field plus the validation ' +
+        'errors OpenProject would raise, without writing.',
       inputSchema: {
         workPackageId: z.number().int().positive(),
         subject: z.string().min(1).optional(),
@@ -327,8 +327,8 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
         type: z
           .enum(RELATION_TYPES)
           .describe(
-            'From workPackageId\'s side: blocks / blocked (it blocks / is blocked by the target), precedes / follows, ' +
-              'includes / partof, duplicates / duplicated, requires / required, relates.',
+            'From workPackageId\'s side: blocks / blocked (it blocks / is blocked by the target), ' +
+              'precedes / follows, includes / partof, duplicates / duplicated, requires / required, relates.',
           ),
         targetId: z.number().int().positive().describe('The other work package id.'),
         description: z.string().optional(),

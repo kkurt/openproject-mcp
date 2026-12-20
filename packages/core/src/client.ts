@@ -93,6 +93,11 @@ export function hoursToIso8601(hours: number): string {
 const SCHEMA_WITHOUT_OPTIONS_NOTE =
   'Allowed values are not listed: OpenProject refused this user the edit form of the work package (403).';
 
+/** The schema a form embeds (with allowed values for list fields). */
+function formSchemaOf(form: HalResource): HalResource {
+  return (form._embedded?.['schema'] ?? {}) as HalResource;
+}
+
 function lockVersionOf(wp: HalResource): number {
   return typeof wp['lockVersion'] === 'number' ? wp['lockVersion'] : 0;
 }
@@ -411,7 +416,7 @@ export class OpenProjectClient {
     if (!href) throw new NotFoundError(`Work package ${id} exposes no schema link`, 404);
     let formSchema: HalResource;
     try {
-      formSchema = await this.editFormSchema(id, wp);
+      formSchema = await this.freshEditFormSchema(id, wp);
     } catch (err) {
       // A view-only user may read the schema but not open the edit form; anything else is a real failure.
       if (!(err instanceof AuthError && err.status === 403)) throw err;
@@ -426,10 +431,11 @@ export class OpenProjectClient {
     const typeId = (await this.resolveTypeIds([type]))[0];
     const form = await this.createForm(projectId, { _links: { type: { href: `/api/v3/types/${typeId}` } } });
     const payloadProject = (form._embedded?.['payload'] as HalResource | undefined)?._links?.['project'];
-    const projectHref = Array.isArray(payloadProject) ? payloadProject[0]?.href : payloadProject?.href;
-    const schemaHref = `/api/v3/work_packages/schemas/${map.idFromHref(projectHref) ?? projectId}-${typeId}`;
+    const projectNumber = map.idFromHref(Array.isArray(payloadProject) ? payloadProject[0]?.href : payloadProject?.href);
+    // Schema ids use the numeric project id; without it the id stays empty rather than made up.
+    const schemaHref = projectNumber === null ? undefined : `/api/v3/work_packages/schemas/${projectNumber}-${typeId}`;
     return {
-      ...map.mapWorkPackageSchema((form._embedded?.['schema'] ?? {}) as HalResource, schemaHref),
+      ...map.mapWorkPackageSchema(formSchemaOf(form), schemaHref),
       validationErrors: map.mapValidationErrors(form),
     };
   }
@@ -550,7 +556,17 @@ export class OpenProjectClient {
   /** The edit form's schema: unlike the plain schema endpoint, it embeds allowedValues for list fields. */
   private async editFormSchema(id: number | string, current: HalResource): Promise<HalResource> {
     const form = await this.http.post<HalResource>(`/work_packages/${id}/form`, { lockVersion: lockVersionOf(current) });
-    return (form._embedded?.['schema'] ?? {}) as HalResource;
+    return formSchemaOf(form);
+  }
+
+  /** The edit form answers 409 when the work package changed since `current` was read: read it again, once. */
+  private async freshEditFormSchema(id: number | string, current: HalResource): Promise<HalResource> {
+    try {
+      return await this.editFormSchema(id, current);
+    } catch (err) {
+      if (!(err instanceof ConflictError)) throw err;
+      return this.editFormSchema(id, await this.http.get<HalResource>(`/work_packages/${id}`));
+    }
   }
 
   /** A project's create form: validates a new work package body without saving it, and embeds allowed values. */
@@ -704,21 +720,20 @@ export class OpenProjectClient {
     if (params.parentId != null) {
       links['parent'] = { href: `/api/v3/work_packages/${params.parentId}` };
     }
-    const body: Record<string, unknown> = { subject: params.subject, _links: links };
+    const body: Record<string, unknown> = { subject: params.subject };
     if (params.description) body['description'] = { format: 'markdown', raw: params.description };
     const customFields: WorkPackageCreatePreview['customFields'] = {};
     if (params.customFields && Object.keys(params.customFields).length > 0) {
-      const form = await this.createForm(projectId, body);
-      const custom = await buildCustomFieldPatch(
-        (form._embedded?.['schema'] ?? {}) as HalResource,
-        {},
-        params.customFields,
-        { resolveUserId: (value) => this.resolveAssigneeId(value) },
-      );
+      // The form only supplies the schema to resolve against: it gets the body without the custom fields.
+      const form = await this.createForm(projectId, { ...body, _links: { ...links } });
+      const custom = await buildCustomFieldPatch(formSchemaOf(form), {}, params.customFields, {
+        resolveUserId: (value) => this.resolveAssigneeId(value),
+      });
       Object.assign(body, custom.props);
       Object.assign(links, custom.links);
       for (const [key, change] of Object.entries(custom.changes)) customFields[key] = { name: change.name, value: change.to };
     }
+    body['_links'] = links;
     return { body, customFields };
   }
 

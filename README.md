@@ -447,6 +447,13 @@ What changed in each release, newest first. Changes merged but not released yet 
 - `get_work_package_schema`: `fields` lists the standard fields only; custom fields are only in
   `customFields`. Before, each custom field (with its allowed values) appeared in both lists.
 
+**Fixed**
+- `get_work_package_schema` no longer fails when the work package is edited at the same moment
+  (OpenProject answered 409): it reads the work package again and retries once.
+- `get_work_package_schema` and `create_work_package` reject an empty `projectId`.
+- The schema of a new work package has an empty `id`, instead of a made-up one, when OpenProject
+  does not name the project.
+
 ### 0.2.0 — 2026-12-20
 
 **Added**

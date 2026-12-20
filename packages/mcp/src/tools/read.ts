@@ -176,7 +176,7 @@ export function registerReadTools(server: McpServer, ctx: ToolContext): void {
         'rejects. Use before setting unusual fields.',
       inputSchema: {
         workPackageId: z.number().int().positive().optional().describe('Work package id.'),
-        projectId: z.string().optional().describe('Project id or identifier (with type, for a new work package).'),
+        projectId: z.string().min(1).optional().describe('Project id or identifier (with type, for a new work package).'),
         type: z.string().optional().describe('Type name or id (with projectId, for a new work package).'),
       },
     },

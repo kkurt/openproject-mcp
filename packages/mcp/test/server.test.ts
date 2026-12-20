@@ -361,6 +361,16 @@ describe('journal / schema / create tools', () => {
     expect(mock.getNewWorkPackageSchema).not.toHaveBeenCalled();
   });
 
+  it('get_work_package_schema and create_work_package reject an empty projectId', async () => {
+    const { mcpClient, mock } = await harness();
+    const schema = await call(mcpClient, 'get_work_package_schema', { projectId: '', type: 'Task' });
+    expect(schema.isError).toBe(true);
+    const create = await call(mcpClient, 'create_work_package', { projectId: '', type: 'Task', subject: 'X' });
+    expect(create.isError).toBe(true);
+    expect(mock.getNewWorkPackageSchema).not.toHaveBeenCalled();
+    expect(mock.createWorkPackage).not.toHaveBeenCalled();
+  });
+
   it('create_work_package dryRun previews without writing', async () => {
     const { mcpClient, mock } = await harness();
     const { json } = await call(mcpClient, 'create_work_package', {

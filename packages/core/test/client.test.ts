@@ -619,6 +619,41 @@ describe('journal / schema / create', () => {
     expect(schema.customFields.map((f) => f.key)).toEqual(['customField2', 'customField4', 'customField5']);
   });
 
+  const conflict = (): Response =>
+    HttpResponse.json(
+      { _type: 'Error', message: 'Could not update the resource because of conflicting modifications.' },
+      { status: 409 },
+    );
+
+  it('getWorkPackageSchema reads the work package again after a 409 and retries the form once', async () => {
+    let reads = 0;
+    let forms = 0;
+    server.use(
+      http.get(`${BASE}/api/v3/work_packages/42`, () => {
+        reads++;
+        return HttpResponse.json(wpWithSchemaLink());
+      }),
+      http.post(`${BASE}/api/v3/work_packages/42/form`, () => (++forms === 1 ? conflict() : HttpResponse.json(editFormHal(formSchema)))),
+    );
+    const schema = await makeClient().getWorkPackageSchema(42);
+    expect(schema.customFields.find((f) => f.key === 'customField2')?.allowedValues).toEqual(['Low', 'High']);
+    expect(reads).toBe(2);
+    expect(forms).toBe(2);
+  });
+
+  it('getWorkPackageSchema gives up after a second 409', async () => {
+    let forms = 0;
+    server.use(
+      http.get(`${BASE}/api/v3/work_packages/42`, () => HttpResponse.json(wpWithSchemaLink())),
+      http.post(`${BASE}/api/v3/work_packages/42/form`, () => {
+        forms++;
+        return conflict();
+      }),
+    );
+    await expect(makeClient().getWorkPackageSchema(42)).rejects.toBeInstanceOf(ConflictError);
+    expect(forms).toBe(2);
+  });
+
   it('getWorkPackageSchema falls back to the plain schema on 403', async () => {
     server.use(
       http.get(`${BASE}/api/v3/work_packages/42`, () => HttpResponse.json(wpWithSchemaLink())),
@@ -675,6 +710,17 @@ describe('journal / schema / create', () => {
     expect(schema.validationErrors).toEqual([{ field: 'customField2', message: "Risk can't be blank." }]);
   });
 
+  it('getNewWorkPackageSchema leaves the id empty when the form names no project', async () => {
+    server.use(
+      http.get(`${BASE}/api/v3/types`, () => HttpResponse.json(halCollection([typeHal(1, 'Task')]))),
+      http.post(`${BASE}/api/v3/projects/veri-yonetisim-katalogu/work_packages/form`, () =>
+        HttpResponse.json(editFormHal(formSchema)),
+      ),
+    );
+    const schema = await makeClient().getNewWorkPackageSchema('veri-yonetisim-katalogu', 'Task');
+    expect(schema.id).toBe('');
+  });
+
   it('createWorkPackage resolves names and POSTs the right body', async () => {
     let posted: Record<string, unknown> = {};
     server.use(
@@ -707,6 +753,7 @@ describe('journal / schema / create', () => {
     const created: Array<Record<string, unknown>> = [];
     server.use(
       http.get(`${BASE}/api/v3/types`, () => HttpResponse.json(halCollection([typeHal(1, 'Task')]))),
+      http.get(`${BASE}/api/v3/users/me`, () => HttpResponse.json({ _type: 'User', id: 9, name: 'Me', login: 'me' })),
       http.post(`${BASE}/api/v3/projects/veri-yonetisim-katalogu/work_packages/form`, async ({ request }) => {
         formBodies.push((await request.json()) as Record<string, unknown>);
         return HttpResponse.json(editFormHal(formSchema, validationErrors));
@@ -724,15 +771,22 @@ describe('journal / schema / create', () => {
     const wp = await makeClient().createWorkPackage('veri-yonetisim-katalogu', {
       type: 'Task',
       subject: 'Süreç 2.1',
-      customFields: { Risk: 'High', customField4: 3 },
+      customFields: { Risk: 'High', customField4: 3, 'Blocker Owner': 'me' },
     });
     expect(wp.id).toBe(640);
     expect(formBodies[0]).toMatchObject({ subject: 'Süreç 2.1', _links: { type: { href: '/api/v3/types/1' } } });
+    // The form only supplies the schema: it gets the base body, never the custom fields being resolved.
+    expect(formBodies[0]).not.toHaveProperty(['_links', 'customField2']);
+    expect(formBodies[0]).not.toHaveProperty('customField4');
     expect(created).toHaveLength(1);
     expect(created[0]).toMatchObject({
       subject: 'Süreç 2.1',
       customField4: 3,
-      _links: { type: { href: '/api/v3/types/1' }, customField2: { href: '/api/v3/custom_options/6' } },
+      _links: {
+        type: { href: '/api/v3/types/1' },
+        customField2: { href: '/api/v3/custom_options/6' },
+        customField5: { href: '/api/v3/users/9' },
+      },
     });
   });
 

@@ -175,7 +175,7 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
         'their allowedValues. dryRun validates with OpenProject without creating and returns its ' +
         'validationErrors. Honors global read-only mode.',
       inputSchema: {
-        projectId: z.string().describe('Project id or identifier.'),
+        projectId: z.string().min(1).describe('Project id or identifier.'),
         type: z.string().describe('Type name or id, e.g. "Bug", "Feature", "Task".'),
         subject: z.string().min(1),
         description: z.string().optional().describe('Markdown description.'),

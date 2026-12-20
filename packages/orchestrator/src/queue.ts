@@ -29,6 +29,7 @@ function pickSummary(wp: {
   priority: string | null;
   assignee: string | null;
   updatedAt: string | null;
+  dueDate: string | null;
   url: string;
 }): WorkPackageSummaryDTO {
   return {
@@ -39,6 +40,7 @@ function pickSummary(wp: {
     priority: wp.priority,
     assignee: wp.assignee,
     updatedAt: wp.updatedAt,
+    dueDate: wp.dueDate,
     url: wp.url,
   };
 }

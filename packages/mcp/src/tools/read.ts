@@ -26,9 +26,20 @@ const filterShape = {
   assignee: z
     .string()
     .optional()
-    .describe('"me", a numeric user id, or an exact name or login (see list_assignees).'),
+    .describe('"me", "none" (unassigned), a numeric user id, or an exact name or login (see list_assignees).'),
   priority: z.array(z.string()).optional().describe('Priority names or ids.'),
   updatedAfter: z.string().optional().describe('ISO timestamp; only WPs updated on/after it.'),
+  dueAfter: z.iso
+    .date()
+    .optional()
+    .describe('YYYY-MM-DD; only work packages due on or after it (inclusive). Work packages without a due date are left out.'),
+  dueBefore: z.iso
+    .date()
+    .optional()
+    .describe(
+      'YYYY-MM-DD; only work packages due on or before it (inclusive). Overdue: yesterday\'s date (with the ' +
+        'default open statuses).',
+    ),
   search: z.string().optional().describe('Full-text search over subject/description.'),
 };
 
@@ -38,6 +49,8 @@ function toParams(args: {
   assignee?: string;
   priority?: string[];
   updatedAfter?: string;
+  dueAfter?: string;
+  dueBefore?: string;
   search?: string;
   sortBy?: Array<{ field: string; direction: 'asc' | 'desc' }>;
 }): ListWorkPackagesParams {
@@ -47,9 +60,18 @@ function toParams(args: {
   if (args.assignee) params.assignee = args.assignee;
   if (args.priority) params.priority = args.priority;
   if (args.updatedAfter) params.updatedAfter = args.updatedAfter;
+  if (args.dueAfter) params.dueAfter = args.dueAfter;
+  if (args.dueBefore) params.dueBefore = args.dueBefore;
   if (args.search) params.search = args.search;
   if (args.sortBy?.length) params.sortBy = args.sortBy.map((s) => [s.field, s.direction]) as SortBy;
   return params;
+}
+
+/** A range that ends before it starts matches nothing: say so instead of listing nothing. */
+function dueRangeError(args: { dueAfter?: string; dueBefore?: string }): string | null {
+  return args.dueAfter && args.dueBefore && args.dueAfter > args.dueBefore
+    ? `dueAfter (${args.dueAfter}) is later than dueBefore (${args.dueBefore}).`
+    : null;
 }
 
 export function registerReadTools(server: McpServer, ctx: ToolContext): void {
@@ -65,7 +87,7 @@ export function registerReadTools(server: McpServer, ctx: ToolContext): void {
       title: 'List work packages',
       description:
         'List work packages in a project with filtering and sorting. Returns compact summaries. ' +
-        'Default sort: priority desc, then id asc. Default status filter: open.',
+        'Default sort: priority desc, then id asc. Default status filter: open. Sort by dueDate for deadlines.',
       inputSchema: {
         projectId: z.string().describe('Project id or identifier.'),
         ...filterShape,
@@ -75,6 +97,8 @@ export function registerReadTools(server: McpServer, ctx: ToolContext): void {
       },
     },
     async (args) => {
+      const rangeError = dueRangeError(args);
+      if (rangeError) return errorResult(rangeError);
       const params = toParams(args);
       if (args.limit) params.pageSize = args.limit;
       if (args.offset) params.offset = args.offset;
@@ -115,6 +139,8 @@ export function registerReadTools(server: McpServer, ctx: ToolContext): void {
       },
     },
     async (args) => {
+      const rangeError = dueRangeError(args);
+      if (rangeError) return errorResult(rangeError);
       const params = toParams(args);
       params.pageSize = 100;
       const page = await ctx.client.listWorkPackages(args.projectId, params);

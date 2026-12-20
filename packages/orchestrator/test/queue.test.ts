@@ -6,7 +6,7 @@ import type { OpenProjectClient, WorkPackageSummaryDTO } from '@openproject-agen
 import { StateStore, buildQueue, type AppConfig } from '@openproject-agent/orchestrator';
 
 function summary(id: number, type = 'Bug', assignee: string | null = 'Me'): WorkPackageSummaryDTO {
-  return { id, type, subject: `WP ${id}`, status: 'New', priority: 'High', assignee, updatedAt: null, url: 'u' };
+  return { id, type, subject: `WP ${id}`, status: 'New', priority: 'High', assignee, updatedAt: null, dueDate: null, url: 'u' };
 }
 
 function makeConfig(overrides: Partial<AppConfig> = {}): AppConfig {

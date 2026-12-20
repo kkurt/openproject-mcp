@@ -13,6 +13,7 @@ const summary = {
   priority: 'High',
   assignee: 'Alice',
   updatedAt: '2024-01-02T00:00:00Z',
+  dueDate: null,
   url: 'https://op.test/work_packages/42',
 };
 
@@ -214,6 +215,47 @@ describe('read tools return compact DTOs', () => {
     const { mcpClient } = await harness();
     const { json } = await call(mcpClient, 'get_work_package', { id: 42 });
     expect(json()).toMatchObject({ id: 42, description: 'Steps to reproduce', lockVersion: 3 });
+  });
+
+  it('list_work_packages passes due-date bounds and assignee none', async () => {
+    const { mcpClient, mock } = await harness();
+    const res = await call(mcpClient, 'list_work_packages', {
+      projectId: 'demo',
+      dueAfter: '2026-12-01',
+      dueBefore: '2026-12-31',
+      assignee: 'none',
+    });
+    expect(res.isError).toBe(false);
+    expect(mock.listWorkPackages).toHaveBeenCalledWith(
+      'demo',
+      expect.objectContaining({ dueAfter: '2026-12-01', dueBefore: '2026-12-31', assignee: 'none' }),
+    );
+  });
+
+  it('get_next_work_package passes due-date bounds too', async () => {
+    const { mcpClient, mock } = await harness();
+    const res = await call(mcpClient, 'get_next_work_package', { projectId: 'demo', dueBefore: '2026-12-19' });
+    expect(res.isError).toBe(false);
+    expect(mock.listWorkPackages).toHaveBeenCalledWith('demo', expect.objectContaining({ dueBefore: '2026-12-19' }));
+  });
+
+  it('list_work_packages rejects dueAfter later than dueBefore', async () => {
+    const { mcpClient, mock } = await harness();
+    const res = await call(mcpClient, 'list_work_packages', {
+      projectId: 'demo',
+      dueAfter: '2026-12-31',
+      dueBefore: '2026-12-01',
+    });
+    expect(res.isError).toBe(true);
+    expect(res.text).toBe('dueAfter (2026-12-31) is later than dueBefore (2026-12-01).');
+    expect(mock.listWorkPackages).not.toHaveBeenCalled();
+  });
+
+  it('list_work_packages rejects a malformed date', async () => {
+    const { mcpClient, mock } = await harness();
+    const res = await call(mcpClient, 'list_work_packages', { projectId: 'demo', dueBefore: '19.12.2026' });
+    expect(res.isError).toBe(true);
+    expect(mock.listWorkPackages).not.toHaveBeenCalled();
   });
 
   it("list_assignees returns the project's assignees", async () => {

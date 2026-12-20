@@ -107,6 +107,8 @@ export function mapWorkPackageSummary(hal: HalResource, baseUrl: string): WorkPa
     priority: linkTitle(hal, 'priority'),
     assignee: linkTitle(hal, 'assignee'),
     updatedAt: str(hal['updatedAt']),
+    // Milestones have no dueDate in the API, only `date`.
+    dueDate: str(hal['dueDate']) ?? str(hal['date']),
     url: workPackageWebUrl(baseUrl, id),
   };
 }
@@ -326,7 +328,6 @@ export function mapWorkPackageDetail(
     author: linkTitle(hal, 'author'),
     createdAt: str(hal['createdAt']),
     startDate: str(hal['startDate']),
-    dueDate: str(hal['dueDate']),
     estimatedHours: iso8601ToHours(hal['estimatedTime']),
     percentageDone: num(hal['percentageDone']),
     lockVersion: num(hal['lockVersion']) ?? 0,

@@ -23,6 +23,7 @@ function summary(id: number): WorkPackageSummaryDTO {
     priority: 'High',
     assignee: null,
     updatedAt: null,
+    dueDate: null,
     url: `https://op.test/work_packages/${id}`,
   };
 }

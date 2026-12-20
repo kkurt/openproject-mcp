@@ -58,6 +58,8 @@ export interface WorkPackageSummaryDTO {
   priority: string | null;
   assignee: string | null;
   updatedAt: string | null;
+  /** YYYY-MM-DD, or null when the work package has no due date. */
+  dueDate: string | null;
   url: string;
 }
 

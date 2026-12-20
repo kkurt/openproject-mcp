@@ -41,6 +41,21 @@ describe('iso8601ToHours', () => {
   });
 });
 
+describe('mapWorkPackageSummary dueDate', () => {
+  it('mapWorkPackageSummary carries dueDate', () => {
+    expect(mapWorkPackageSummary(workPackageHal({ dueDate: '2026-12-31' }), BASE).dueDate).toBe('2026-12-31');
+    expect(mapWorkPackageSummary(workPackageHal(), BASE).dueDate).toBeNull();
+  });
+
+  it("a milestone's date is its dueDate in summaries and detail", () => {
+    // Milestones have no startDate/dueDate in the API, only `date`.
+    const milestone = workPackageHal({ startDate: undefined, dueDate: undefined, date: '2026-12-31' });
+    expect(mapWorkPackageSummary(milestone, BASE).dueDate).toBe('2026-12-31');
+    const detail = mapWorkPackageDetail(milestone, { comments: [], relations: [], attachments: [] }, BASE);
+    expect(detail.dueDate).toBe('2026-12-31');
+  });
+});
+
 describe('mapWorkPackageSummary', () => {
   it('flattens link titles and builds the web url', () => {
     const dto = mapWorkPackageSummary(workPackageHal(), BASE);

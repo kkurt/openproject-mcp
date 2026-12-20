@@ -205,6 +205,23 @@ describe('assignee names', () => {
   });
 });
 
+describe('due-date and unassigned filters', () => {
+  it('due-date bounds and "none" become filters', async () => {
+    let filters = '';
+    server.use(
+      http.get(`${BASE}/api/v3/projects/demo/work_packages`, ({ request }) => {
+        filters = new URL(request.url).searchParams.get('filters') ?? '';
+        return HttpResponse.json(halCollection([]));
+      }),
+    );
+    // No /users/me or available_assignees handler: msw fails the test if either is requested.
+    await makeClient().listWorkPackages('demo', { dueAfter: '2026-12-01', dueBefore: '2026-12-31', assignee: 'none' });
+    const parsed = JSON.parse(filters) as unknown[];
+    expect(parsed).toContainEqual({ dueDate: { operator: '<>d', values: ['2026-12-01', '2026-12-31'] } });
+    expect(parsed).toContainEqual({ assignee: { operator: '!*', values: [] } });
+  });
+});
+
 describe('name -> id resolution in filters', () => {
   it('resolves type and status names to ids', async () => {
     let filters = '';

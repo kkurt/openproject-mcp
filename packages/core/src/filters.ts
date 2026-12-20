@@ -53,6 +53,16 @@ export function updatedAfterFilter(isoTimestamp: string): Filter {
   return { updatedAt: { operator: '<>d', values: [isoTimestamp, ''] } };
 }
 
+/** Work packages due between two dates, both inclusive; '' leaves that end open. No due date never matches. */
+export function dueDateBetweenFilter(after: string, before: string): Filter {
+  return { dueDate: { operator: '<>d', values: [after, before] } };
+}
+
+/** Work packages without an assignee. */
+export function noAssigneeFilter(): Filter {
+  return { assignee: { operator: '!*', values: [] } };
+}
+
 /** Full-text search across subject/description. */
 export function searchFilter(text: string): Filter {
   return { search: { operator: '**', values: [text] } };

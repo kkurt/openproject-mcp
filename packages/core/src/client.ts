@@ -10,6 +10,8 @@ import { AuthError, ConflictError, NotFoundError, OpenProjectError, Unprocessabl
 import {
   assigneeIdFilter,
   closedStatusFilter,
+  dueDateBetweenFilter,
+  noAssigneeFilter,
   openStatusFilter,
   priorityIdFilter,
   searchFilter,
@@ -56,12 +58,19 @@ export interface ListWorkPackagesParams {
   types?: string[];
   /** Status names or ids; the special values "open" / "closed" are honored. Default: open. */
   statuses?: string[];
-  /** "me", a numeric user id, or an exact name or login of one of the project's available assignees. */
+  /**
+   * "me", "none" (unassigned), a numeric user id, or an exact name or login of one of the project's
+   * available assignees.
+   */
   assignee?: string;
   /** Priority names or ids. */
   priority?: string[];
   /** ISO timestamp; only work packages updated on/after it. */
   updatedAfter?: string;
+  /** YYYY-MM-DD; only work packages due on/after it. Work packages without a due date are left out. */
+  dueAfter?: string;
+  /** YYYY-MM-DD; only work packages due on/before it. Work packages without a due date are left out. */
+  dueBefore?: string;
   /** Full-text search. */
   search?: string;
   /** Sort pairs. Default: priority desc, then id asc. */
@@ -406,10 +415,15 @@ export class OpenProjectClient {
 
     if (params.types?.length) filters.push(typeIdFilter(await this.resolveTypeIds(params.types)));
     if (params.priority?.length) filters.push(priorityIdFilter(await this.resolvePriorityIds(params.priority)));
-    if (params.assignee) {
+    if (params.assignee === 'none') {
+      filters.push(noAssigneeFilter());
+    } else if (params.assignee) {
       filters.push(assigneeIdFilter([String((await this.resolveAssignee(params.assignee, projectId)).id)]));
     }
     if (params.updatedAfter) filters.push(updatedAfterFilter(params.updatedAfter));
+    if (params.dueAfter || params.dueBefore) {
+      filters.push(dueDateBetweenFilter(params.dueAfter ?? '', params.dueBefore ?? ''));
+    }
     if (params.search) filters.push(searchFilter(params.search));
 
     return filters;

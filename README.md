@@ -225,6 +225,11 @@ performs a live auth + project-listing round-trip, and ends with a one-line fix 
 fields; by `workPackageId`, or by `projectId` + `type` before creating),
 `get_attachment` (images are returned as viewable image content; text files are inlined).
 
+`list_work_packages` and `get_next_work_package` filter by type, status, priority, assignee
+(`"me"`, `"none"` for unassigned, an id or an exact name), due date (`dueAfter` / `dueBefore`,
+inclusive `YYYY-MM-DD`; work packages without a due date drop out), last update and text. Summaries
+include `dueDate`; e.g. overdue = `{ "projectId": "my-project", "dueBefore": "<yesterday>" }`.
+
 **Boards:** `list_boards`, `get_board`, `list_board_column`, `get_next_board_card`
 (boards are status-based Kanban boards; each column is a saved query).
 
@@ -456,6 +461,13 @@ What changed in each release, newest first. Changes merged but not released yet 
   `assign_work_package`, `create_work_package`, `update_work_package` and the `assignee` filter of
   `list_work_packages` / `get_next_work_package`. Case does not matter (Turkish I/ı/İ included); a
   partial name is not matched, and a name several people share is refused with their ids.
+- `list_work_packages` / `get_next_work_package`: `dueAfter` / `dueBefore` (inclusive dates, e.g.
+  overdue or due this week) and `assignee: "none"` (unassigned). Work package summaries (lists,
+  board columns, the orchestrator queue) now include `dueDate` (a milestone's date for milestones).
+
+**Fixed**
+- `get_work_package` shows a milestone's date as its `dueDate`; it was always `null`, because
+  OpenProject sends milestones a `date` instead.
 
 ### 0.2.2 — 2026-12-20
 

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   assigneeIdFilter,
   closedStatusFilter,
+  dueDateBetweenFilter,
+  noAssigneeFilter,
   openStatusFilter,
   priorityIdFilter,
   searchFilter,
@@ -11,6 +13,17 @@ import {
   typeIdFilter,
   updatedAfterFilter,
 } from '@openproject-agent/core';
+
+describe('due-date and unassigned filters', () => {
+  it('dueDateBetweenFilter keeps an open end empty', () => {
+    expect(dueDateBetweenFilter('', '2026-12-19')).toEqual({ dueDate: { operator: '<>d', values: ['', '2026-12-19'] } });
+    expect(dueDateBetweenFilter('2026-12-01', '')).toEqual({ dueDate: { operator: '<>d', values: ['2026-12-01', ''] } });
+  });
+
+  it('noAssigneeFilter matches work packages without an assignee', () => {
+    expect(noAssigneeFilter()).toEqual({ assignee: { operator: '!*', values: [] } });
+  });
+});
 
 describe('filter serialization', () => {
   it('serializes the spec example filter array', () => {

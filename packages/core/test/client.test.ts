@@ -609,6 +609,16 @@ describe('journal / schema / create', () => {
     expect(schema).not.toHaveProperty('validationErrors');
   });
 
+  it('getWorkPackageSchema lists each custom field once, in customFields only', async () => {
+    server.use(
+      http.get(`${BASE}/api/v3/work_packages/42`, () => HttpResponse.json(wpWithSchemaLink())),
+      http.post(`${BASE}/api/v3/work_packages/42/form`, () => HttpResponse.json(editFormHal(formSchema))),
+    );
+    const schema = await makeClient().getWorkPackageSchema(42);
+    expect(schema.fields.map((f) => f.key)).toEqual(['subject']);
+    expect(schema.customFields.map((f) => f.key)).toEqual(['customField2', 'customField4', 'customField5']);
+  });
+
   it('getWorkPackageSchema falls back to the plain schema on 403', async () => {
     server.use(
       http.get(`${BASE}/api/v3/work_packages/42`, () => HttpResponse.json(wpWithSchemaLink())),

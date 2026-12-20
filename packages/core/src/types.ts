@@ -99,8 +99,9 @@ export interface SchemaFieldDTO {
 export interface WorkPackageSchemaDTO {
   /** e.g. "6-7" (projectId-typeId). */
   id: string;
+  /** Standard fields (subject, type, status, ...); custom fields are only in `customFields`. */
   fields: SchemaFieldDTO[];
-  /** The subset of fields that are custom fields (customField<N>). */
+  /** Custom fields (customField<N> keys with display names). */
   customFields: SchemaFieldDTO[];
   /** Why allowed values are missing, when OpenProject refused the form they come from. */
   note?: string;

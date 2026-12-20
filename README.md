@@ -441,6 +441,12 @@ Every change lists itself under **Unreleased** in the [Changelog](#changelog). B
 What changed in each release, newest first. Changes merged but not released yet are under
 **Unreleased**.
 
+### Unreleased
+
+**Changed**
+- `get_work_package_schema`: `fields` lists the standard fields only; custom fields are only in
+  `customFields`. Before, each custom field (with its allowed values) appeared in both lists.
+
 ### 0.2.0 — 2026-12-20
 
 **Added**

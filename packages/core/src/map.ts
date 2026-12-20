@@ -154,12 +154,14 @@ export function mapActivity(hal: HalResource): ActivityDTO {
 }
 
 /**
- * Map a raw schema resource into a compact field list (skips meta keys).
- * A form's schema has no self link, so its href can be passed in.
+ * Map a raw schema resource into compact field lists (skips meta keys): standard fields in
+ * `fields`, custom fields in `customFields`, each field once. A form's schema has no self link,
+ * so its href can be passed in.
  */
 export function mapWorkPackageSchema(hal: HalResource, schemaHref?: string): WorkPackageSchemaDTO {
   const id = schemaIdFromHref(schemaHref ?? linkHref(hal, 'self'));
   const fields: SchemaFieldDTO[] = [];
+  const customFields: SchemaFieldDTO[] = [];
   for (const [key, value] of Object.entries(hal)) {
     if (key.startsWith('_') || !value || typeof value !== 'object') continue;
     const v = value as HalResource;
@@ -174,13 +176,9 @@ export function mapWorkPackageSchema(hal: HalResource, schemaHref?: string): Wor
     // Only forms embed the values as a list; users/versions get a link to a search instead.
     const allowed = v._links?.['allowedValues'];
     if (Array.isArray(allowed) && allowed.length > 0) field.allowedValues = allowed.flatMap((a) => a.title ?? a.href ?? []);
-    fields.push(field);
+    (/^customField\d+$/.test(key) ? customFields : fields).push(field);
   }
-  return {
-    id,
-    fields,
-    customFields: fields.filter((f) => /^customField\d+$/.test(f.key)),
-  };
+  return { id, fields, customFields };
 }
 
 /** Extract "6-7" from /api/v3/work_packages/schemas/6-7 (ids there are not purely numeric). */

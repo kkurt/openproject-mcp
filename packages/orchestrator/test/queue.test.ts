@@ -81,4 +81,11 @@ describe('buildQueue board mode', () => {
     // 287 processed, 288 not a Bug, 289 not me -> only 290 remains
     expect(queue.map((w) => w.id)).toEqual([290]);
   });
+
+  it('assignee "Me" in any case narrows a board to the current user, as list mode does', async () => {
+    const client = boardClient([summary(301, 'Bug', 'Me'), summary(302, 'Bug', 'Someone Else')]);
+    const config = makeConfig({ board: { name: 'Kanban' }, filters: { assignee: ' Me ' } });
+    const queue = await buildQueue(client, config, state, {});
+    expect(queue.map((w) => w.id)).toEqual([301]);
+  });
 });

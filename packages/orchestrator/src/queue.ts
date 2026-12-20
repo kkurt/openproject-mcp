@@ -95,7 +95,8 @@ async function buildBoardQueue(
     const set = new Set(types.map((t) => t.toLowerCase()));
     cards = cards.filter((c) => c.type != null && set.has(c.type.toLowerCase()));
   }
-  if (config.filters.assignee === 'me') {
+  // Board cards carry only the assignee's name, so board mode narrows by "me" (any case) alone.
+  if (config.filters.assignee?.trim().toLowerCase() === 'me') {
     const me = await client.getCurrentUser();
     cards = cards.filter((c) => c.assignee === me.name);
   }

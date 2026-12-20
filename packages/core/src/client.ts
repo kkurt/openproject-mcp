@@ -455,16 +455,33 @@ export class OpenProjectClient {
     return found.id;
   }
 
-  /** A sprint or version by id (taken as is) or by name (looked up in the project's list). */
+  /**
+   * A sprint or version of the project by name (any case) or id, always checked against the project's list:
+   * shared sprints and versions need not have unique names, and a name may look like an id, so more than one
+   * match is refused rather than guessed.
+   */
   private async resolveSprintOrVersion(
     kind: 'sprint' | 'version',
     value: string,
     projectId: string | number,
   ): Promise<{ id: number; name: string }> {
-    if (isNumericId(value)) return { id: Number(value), name: value };
     const items = kind === 'sprint' ? await this.listSprints(projectId) : await this.listVersions(projectId);
-    const id = this.resolve(items, value, kind);
-    return { id, name: items.find((i) => i.id === id)?.name ?? value };
+    const wanted = value.trim();
+    const matches = items.filter(
+      (i) => i.name.trim().toLowerCase() === wanted.toLowerCase() || (isNumericId(wanted) && i.id === Number(wanted)),
+    );
+    const listed = (list: Array<{ id: number; name: string }>): string =>
+      list.map((i) => `${i.name} (id ${i.id})`).join(', ');
+    if (matches.length === 1) return { id: matches[0]!.id, name: matches[0]!.name };
+    if (matches.length > 1) {
+      const label = kind === 'sprint' ? 'Sprint' : 'Version';
+      throw new NotFoundError(
+        `${label} '${value}' matches several ${kind}s of project ${projectId}: ${listed(matches)}. ` +
+          'Pass the id of the one you mean.',
+        404,
+      );
+    }
+    throw new NotFoundError(`Unknown ${kind}: '${value}'. Known: ${listed(items) || '(none)'}`, 404);
   }
 
   /** Resolves users against a project's assignee list read at most once, however many names there are. */

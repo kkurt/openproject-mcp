@@ -493,8 +493,9 @@ What changed in each release, newest first. Changes merged but not released yet 
   `io.github.kkurt/openproject-agent`; each stable release is published there.
 - Sprints and versions: `list_sprints` (OpenProject 18 or later) and `list_versions`;
   `list_work_packages` / `get_next_work_package` filter by `sprint` and `version` (a name, an id,
-  or `"none"`); `create_work_package` and `update_work_package` set them (`null` clears on
-  update); `get_work_package` shows both.
+  or `"none"`; a name several of them share, or an id the project does not have, is refused);
+  `create_work_package` and `update_work_package` set them (`null` clears on update);
+  `get_work_package` shows both.
 - `create_relation`: relate two work packages (blocks, precedes/follows with `lag`, relates,
   partof, …); dryRun shows both work packages, whether you may add relations and the relations
   already between them, without writing.

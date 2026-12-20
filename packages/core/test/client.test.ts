@@ -1218,6 +1218,7 @@ describe('sprints and versions', () => {
     const seen: unknown[][] = [];
     server.use(
       http.get(`${BASE}/api/v3/projects/demo/sprints`, () => HttpResponse.json(halCollection(sprints))),
+      http.get(`${BASE}/api/v3/projects/demo/versions`, () => HttpResponse.json(halCollection(versions))),
       http.get(`${BASE}/api/v3/projects/demo/work_packages`, ({ request }) => {
         seen.push(filtersOf(request.url));
         return HttpResponse.json(halCollection([]));
@@ -1225,7 +1226,6 @@ describe('sprints and versions', () => {
     );
     const client = makeClient();
     await client.listWorkPackages('demo', { sprint: 'sprint 11', version: 'none' });
-    // No versions handler: an id needs no lookup.
     await client.listWorkPackages('demo', { sprint: 'none', version: '8' });
     expect(seen[0]).toContainEqual({ sprint: { operator: '=', values: ['3'] } });
     expect(seen[0]).toContainEqual({ version: { operator: '!*', values: [] } });
@@ -1236,7 +1236,7 @@ describe('sprints and versions', () => {
   it('an unknown sprint name lists the known ones', async () => {
     server.use(http.get(`${BASE}/api/v3/projects/demo/sprints`, () => HttpResponse.json(halCollection(sprints))));
     await expect(makeClient().listWorkPackages('demo', { sprint: 'Sprint 99' })).rejects.toThrow(
-      "Unknown sprint: 'Sprint 99'. Known: Sprint 11, Sprint 12",
+      "Unknown sprint: 'Sprint 99'. Known: Sprint 11 (id 3), Sprint 12 (id 4)",
     );
   });
 
@@ -1267,6 +1267,7 @@ describe('sprints and versions', () => {
     server.use(
       http.get(`${BASE}/api/v3/types`, () => HttpResponse.json(halCollection([typeHal(1, 'Task')]))),
       http.get(`${BASE}/api/v3/projects/demo/sprints`, () => HttpResponse.json(halCollection(sprints))),
+      http.get(`${BASE}/api/v3/projects/demo/versions`, () => HttpResponse.json(halCollection(versions))),
       http.post(`${BASE}/api/v3/projects/demo/work_packages`, async ({ request }) => {
         posted = (await request.json()) as Record<string, unknown>;
         return HttpResponse.json(workPackageHal({ id: 301 }));
@@ -1276,6 +1277,39 @@ describe('sprints and versions', () => {
     const links = posted['_links'] as Record<string, unknown>;
     expect(links['sprint']).toEqual({ href: '/api/v3/sprints/4' });
     expect(links['version']).toEqual({ href: '/api/v3/versions/7' });
+  });
+
+  it('a name shared by several versions is refused, listing their ids', async () => {
+    const shared = [versionHal(7, 'Release 2.0', 'open'), versionHal(9, 'release 2.0', 'open')];
+    server.use(http.get(`${BASE}/api/v3/projects/demo/versions`, () => HttpResponse.json(halCollection(shared))));
+    await expect(makeClient().listWorkPackages('demo', { version: 'Release 2.0' })).rejects.toThrow(
+      "Version 'Release 2.0' matches several versions of project demo: Release 2.0 (id 7), release 2.0 (id 9). " +
+        'Pass the id of the one you mean.',
+    );
+  });
+
+  it('an id is checked against the project list: unknown ids and an id that is also a name are refused', async () => {
+    const numbered = [versionHal(2, 'Beta', 'open'), versionHal(5, '2', 'open')];
+    server.use(http.get(`${BASE}/api/v3/projects/demo/versions`, () => HttpResponse.json(halCollection(numbered))));
+    const client = makeClient();
+    await expect(client.listWorkPackages('demo', { version: '99' })).rejects.toThrow(
+      "Unknown version: '99'. Known: Beta (id 2), 2 (id 5)",
+    );
+    await expect(client.listWorkPackages('demo', { version: '2' })).rejects.toThrow(
+      "Version '2' matches several versions of project demo: Beta (id 2), 2 (id 5).",
+    );
+  });
+
+  it('an edit by id names the sprint and version in its diff', async () => {
+    server.use(
+      http.get(`${BASE}/api/v3/work_packages/42`, () => HttpResponse.json(workPackageHal())),
+      http.get(`${BASE}/api/v3/projects/3/sprints`, () => HttpResponse.json(halCollection(sprints))),
+      http.get(`${BASE}/api/v3/projects/3/versions`, () => HttpResponse.json(halCollection(versions))),
+      http.patch(`${BASE}/api/v3/work_packages/42`, () => HttpResponse.json(workPackageHal())),
+    );
+    const res = await makeClient().editWorkPackage(42, { sprint: '4', version: '7' });
+    expect(res.changes.sprint).toEqual({ from: null, to: 'Sprint 12' });
+    expect(res.changes.version).toEqual({ from: null, to: 'v1.0' });
   });
 });
 

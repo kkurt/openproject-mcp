@@ -76,6 +76,13 @@ function makeMockClient(overrides: Record<string, unknown> = {}) {
       fields: [{ key: 'subject', name: 'Subject', type: 'String', required: true, writable: true }],
       customFields: [],
     })),
+    getNewWorkPackageSchema: vi.fn(async () => ({
+      id: '9-1',
+      fields: [],
+      customFields: [
+        { key: 'customField2', name: 'Risk', type: 'CustomOption', required: true, writable: true, allowedValues: ['Low', 'High'] },
+      ],
+    })),
     createWorkPackage: vi.fn(async () => summary),
     previewWorkPackageEdit: vi.fn(async () => ({
       workPackageId: 42,
@@ -329,6 +336,25 @@ describe('journal / schema / create tools', () => {
     const { mcpClient } = await harness();
     const { json } = await call(mcpClient, 'get_work_package_schema', { workPackageId: 42 });
     expect(json()).toMatchObject({ id: '6-7', fields: [{ key: 'subject' }] });
+  });
+
+  it('get_work_package_schema with projectId and type reads the new work package schema', async () => {
+    const { mcpClient, mock } = await harness();
+    const { json } = await call(mcpClient, 'get_work_package_schema', { projectId: 'demo', type: 'Task' });
+    expect(json()).toMatchObject({ id: '9-1', customFields: [{ key: 'customField2', allowedValues: ['Low', 'High'] }] });
+    expect(mock.getNewWorkPackageSchema).toHaveBeenCalledWith('demo', 'Task');
+    expect(mock.getWorkPackageSchema).not.toHaveBeenCalled();
+  });
+
+  it('get_work_package_schema needs either workPackageId or projectId and type', async () => {
+    const { mcpClient, mock } = await harness();
+    for (const args of [{}, { projectId: 'demo' }, { workPackageId: 42, projectId: 'demo', type: 'Task' }]) {
+      const { isError, text } = await call(mcpClient, 'get_work_package_schema', args);
+      expect(isError).toBe(true);
+      expect(text).toBe('Pass either workPackageId, or projectId and type (for a work package that does not exist yet).');
+    }
+    expect(mock.getWorkPackageSchema).not.toHaveBeenCalled();
+    expect(mock.getNewWorkPackageSchema).not.toHaveBeenCalled();
   });
 
   it('create_work_package dryRun previews without writing', async () => {

@@ -219,7 +219,8 @@ performs a live auth + project-listing round-trip, and ends with a one-line fix 
 **Read:** `list_projects`, `list_work_packages`, `get_work_package`, `get_next_work_package`,
 `list_statuses`, `list_types`, `list_priorities`, `get_allowed_status_transitions`,
 `get_journal` (full change history incl. "Status changed from X to Y" lines),
-`get_work_package_schema` (field types, required/writable, custom fields),
+`get_work_package_schema` (field types, required/writable, the allowed values of list fields, custom
+fields; by `workPackageId`, or by `projectId` + `type` before creating),
 `get_attachment` (images are returned as viewable image content; text files are inlined).
 
 **Boards:** `list_boards`, `get_board`, `list_board_column`, `get_next_board_card`

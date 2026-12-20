@@ -92,6 +92,8 @@ export interface SchemaFieldDTO {
   type: string;
   required: boolean;
   writable: boolean;
+  /** Titles of the values the field accepts, when OpenProject lists them (list fields, type, status, priority). */
+  allowedValues?: string[];
 }
 
 export interface WorkPackageSchemaDTO {
@@ -100,6 +102,8 @@ export interface WorkPackageSchemaDTO {
   fields: SchemaFieldDTO[];
   /** The subset of fields that are custom fields (customField<N>). */
   customFields: SchemaFieldDTO[];
+  /** Why allowed values are missing, when OpenProject refused the form they come from. */
+  note?: string;
 }
 
 export interface CreateWorkPackageParams {

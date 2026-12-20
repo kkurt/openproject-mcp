@@ -2,7 +2,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ListWorkPackagesParams, SortBy } from '@openproject-agent/core';
 import { z } from 'zod';
-import { imageResult, jsonResult, textResult, type ToolContext } from './context.js';
+import { errorResult, imageResult, jsonResult, textResult, type ToolContext } from './context.js';
 
 /** Heuristic: treat content with no NUL byte in its first 512 bytes as text. */
 function isProbablyText(data: Buffer): boolean {
@@ -168,11 +168,26 @@ export function registerReadTools(server: McpServer, ctx: ToolContext): void {
     {
       title: 'Get work package schema',
       description:
-        'Field schema for a work package: every field with type, required/writable flags, plus the list of ' +
-        'custom fields (customField<N> keys with display names). Use before setting unusual fields.',
-      inputSchema: { workPackageId: z.number().int().positive().describe('Work package id.') },
+        'Field schema for a work package: every field with type, required/writable flags and, for list fields ' +
+        '(custom options, type, status, priority), the allowedValues they accept, plus the list of custom fields ' +
+        '(customField<N> keys with display names). Pass workPackageId for an existing work package, or projectId ' +
+        'and type before create_work_package to see which fields the project requires. Use before setting ' +
+        'unusual fields.',
+      inputSchema: {
+        workPackageId: z.number().int().positive().optional().describe('Work package id.'),
+        projectId: z.string().optional().describe('Project id or identifier (with type, for a new work package).'),
+        type: z.string().optional().describe('Type name or id (with projectId, for a new work package).'),
+      },
     },
-    async ({ workPackageId }) => jsonResult(await ctx.client.getWorkPackageSchema(workPackageId)),
+    async ({ workPackageId, projectId, type }) => {
+      if (workPackageId !== undefined && projectId === undefined && type === undefined) {
+        return jsonResult(await ctx.client.getWorkPackageSchema(workPackageId));
+      }
+      if (workPackageId === undefined && projectId !== undefined && type !== undefined) {
+        return jsonResult(await ctx.client.getNewWorkPackageSchema(projectId, type));
+      }
+      return errorResult('Pass either workPackageId, or projectId and type (for a work package that does not exist yet).');
+    },
   );
 
   server.registerTool(

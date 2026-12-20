@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
-import { ConflictError, NotFoundError, OpenProjectClient, UnprocessableError } from '@openproject-agent/core';
+import { AuthError, ConflictError, NotFoundError, OpenProjectClient, UnprocessableError } from '@openproject-agent/core';
 import {
   activityHal,
   editFormHal,
@@ -553,27 +553,113 @@ describe('journal / schema / create', () => {
     expect(journal[1]).toMatchObject({ id: 655, kind: 'comment', comment: 'Kök neden analizi', authorId: 9 });
   });
 
-  it('getWorkPackageSchema follows the schema link and maps fields + custom fields', async () => {
+  const riskField = {
+    type: 'CustomOption',
+    name: 'Risk',
+    required: true,
+    writable: true,
+    location: '_links',
+    _links: {
+      allowedValues: [
+        { href: '/api/v3/custom_options/5', title: 'Low' },
+        { href: '/api/v3/custom_options/6', title: 'High' },
+      ],
+    },
+  };
+  const formSchema = {
+    subject: { type: 'String', name: 'Subject', required: true, writable: true },
+    customField2: riskField,
+    customField4: { type: 'Integer', name: 'Return Count', required: false, writable: true },
+    customField5: {
+      type: 'User',
+      name: 'Blocker Owner',
+      required: false,
+      writable: true,
+      location: '_links',
+      _links: { allowedValues: { href: '/api/v3/projects/9/available_assignees' } },
+    },
+  };
+  const wpWithSchemaLink = (): Record<string, unknown> =>
+    workPackageHal({ _links: { schema: { href: '/api/v3/work_packages/schemas/6-7' } } });
+  const plainSchema = {
+    _type: 'Schema',
+    _links: { self: { href: '/api/v3/work_packages/schemas/6-7' } },
+    subject: { type: 'String', name: 'Subject', required: true, writable: true },
+    customField1: { type: 'String', name: 'Müşteri Kodu', required: false, writable: true },
+  };
+
+  it('getWorkPackageSchema reads the edit form and lists allowed values', async () => {
     server.use(
-      http.get(`${BASE}/api/v3/work_packages/42`, () =>
-        HttpResponse.json(workPackageHal({ _links: { schema: { href: '/api/v3/work_packages/schemas/6-7' } } })),
-      ),
-      http.get(`${BASE}/api/v3/work_packages/schemas/6-7`, () =>
-        HttpResponse.json({
-          _type: 'Schema',
-          _links: { self: { href: '/api/v3/work_packages/schemas/6-7' } },
-          subject: { type: 'String', name: 'Subject', required: true, writable: true },
-          status: { type: 'Status', name: 'Status', required: true, writable: true },
-          customField1: { type: 'String', name: 'Müşteri Kodu', required: false, writable: true },
-        }),
-      ),
+      http.get(`${BASE}/api/v3/work_packages/42`, () => HttpResponse.json(wpWithSchemaLink())),
+      http.post(`${BASE}/api/v3/work_packages/42/form`, () => HttpResponse.json(editFormHal(formSchema))),
     );
     const schema = await makeClient().getWorkPackageSchema(42);
     expect(schema.id).toBe('6-7');
-    expect(schema.fields).toContainEqual({ key: 'subject', name: 'Subject', type: 'String', required: true, writable: true });
+    expect(schema.customFields).toContainEqual({
+      key: 'customField2',
+      name: 'Risk',
+      type: 'CustomOption',
+      required: true,
+      writable: true,
+      allowedValues: ['Low', 'High'],
+    });
+    expect(schema.fields.find((f) => f.key === 'subject')).not.toHaveProperty('allowedValues');
+    expect(schema.customFields.find((f) => f.key === 'customField5')).not.toHaveProperty('allowedValues');
+    expect(schema).not.toHaveProperty('note');
+  });
+
+  it('getWorkPackageSchema falls back to the plain schema on 403', async () => {
+    server.use(
+      http.get(`${BASE}/api/v3/work_packages/42`, () => HttpResponse.json(wpWithSchemaLink())),
+      http.post(`${BASE}/api/v3/work_packages/42/form`, () =>
+        HttpResponse.json({ _type: 'Error', message: 'You are not authorized to access this resource.' }, { status: 403 }),
+      ),
+      http.get(`${BASE}/api/v3/work_packages/schemas/6-7`, () => HttpResponse.json(plainSchema)),
+    );
+    const schema = await makeClient().getWorkPackageSchema(42);
+    expect(schema.id).toBe('6-7');
     expect(schema.customFields).toEqual([
       { key: 'customField1', name: 'Müşteri Kodu', type: 'String', required: false, writable: true },
     ]);
+    expect(schema.note).toBe(
+      'Allowed values are not listed: OpenProject refused this user the edit form of the work package (403).',
+    );
+  });
+
+  it('getWorkPackageSchema does not fall back on 401', async () => {
+    server.use(
+      http.get(`${BASE}/api/v3/work_packages/42`, () => HttpResponse.json(wpWithSchemaLink())),
+      http.post(`${BASE}/api/v3/work_packages/42/form`, () =>
+        HttpResponse.json({ _type: 'Error', message: 'You did not provide the correct credentials.' }, { status: 401 }),
+      ),
+    );
+    await expect(makeClient().getWorkPackageSchema(42)).rejects.toBeInstanceOf(AuthError);
+  });
+
+  it('getNewWorkPackageSchema resolves the type and reads the create form', async () => {
+    let posted: unknown;
+    server.use(
+      http.get(`${BASE}/api/v3/types`, () => HttpResponse.json(halCollection([typeHal(1, 'Task'), typeHal(7, 'Feature')]))),
+      http.post(`${BASE}/api/v3/projects/veri-yonetisim-katalogu/work_packages/form`, async ({ request }) => {
+        posted = await request.json();
+        return HttpResponse.json({
+          _type: 'Form',
+          _embedded: {
+            schema: formSchema,
+            payload: { _links: { project: { href: '/api/v3/projects/9' }, type: { href: '/api/v3/types/1' } } },
+            validationErrors: { customField2: validationErrorHal('customField2', "Risk can't be blank.") },
+          },
+        });
+      }),
+    );
+    const schema = await makeClient().getNewWorkPackageSchema('veri-yonetisim-katalogu', 'Task');
+    expect(posted).toEqual({ _links: { type: { href: '/api/v3/types/1' } } });
+    expect(schema.id).toBe('9-1');
+    expect(schema.customFields.find((f) => f.key === 'customField2')).toMatchObject({
+      name: 'Risk',
+      required: true,
+      allowedValues: ['Low', 'High'],
+    });
   });
 
   it('createWorkPackage resolves names and POSTs the right body', async () => {

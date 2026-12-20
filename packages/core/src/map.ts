@@ -153,21 +153,28 @@ export function mapActivity(hal: HalResource): ActivityDTO {
   };
 }
 
-/** Map a raw schema resource into a compact field list (skips meta keys). */
-export function mapWorkPackageSchema(hal: HalResource): WorkPackageSchemaDTO {
-  const id = schemaIdFromHref(linkHref(hal, 'self'));
+/**
+ * Map a raw schema resource into a compact field list (skips meta keys).
+ * A form's schema has no self link, so its href can be passed in.
+ */
+export function mapWorkPackageSchema(hal: HalResource, schemaHref?: string): WorkPackageSchemaDTO {
+  const id = schemaIdFromHref(schemaHref ?? linkHref(hal, 'self'));
   const fields: SchemaFieldDTO[] = [];
   for (const [key, value] of Object.entries(hal)) {
     if (key.startsWith('_') || !value || typeof value !== 'object') continue;
-    const v = value as Record<string, unknown>;
+    const v = value as HalResource;
     if (typeof v['type'] !== 'string') continue;
-    fields.push({
+    const field: SchemaFieldDTO = {
       key,
       name: str(v['name']) ?? key,
-      type: v['type'] as string,
+      type: v['type'],
       required: v['required'] === true,
       writable: v['writable'] === true,
-    });
+    };
+    // Only forms embed the values as a list; users/versions get a link to a search instead.
+    const allowed = v._links?.['allowedValues'];
+    if (Array.isArray(allowed) && allowed.length > 0) field.allowedValues = allowed.flatMap((a) => a.title ?? a.href ?? []);
+    fields.push(field);
   }
   return {
     id,

@@ -6,7 +6,7 @@
  */
 import { HttpClient, type HttpClientOptions } from './http.js';
 import { buildCustomFieldPatch } from './custom-fields.js';
-import { ConflictError, NotFoundError, OpenProjectError, UnprocessableError } from './errors.js';
+import { AuthError, ConflictError, NotFoundError, OpenProjectError, UnprocessableError } from './errors.js';
 import {
   assigneeIdFilter,
   closedStatusFilter,
@@ -88,6 +88,9 @@ export function hoursToIso8601(hours: number): string {
   if (m) out += `${m}M`;
   return out === 'PT' ? 'PT0H' : out;
 }
+
+const SCHEMA_WITHOUT_OPTIONS_NOTE =
+  'Allowed values are not listed: OpenProject refused this user the edit form of the work package (403).';
 
 function lockVersionOf(wp: HalResource): number {
   return typeof wp['lockVersion'] === 'number' ? wp['lockVersion'] : 0;
@@ -396,14 +399,35 @@ export class OpenProjectClient {
     return (col._embedded?.elements ?? []).map(map.mapActivity);
   }
 
-  /** Field schema for a work package (types, required/writable flags, custom fields). */
+  /**
+   * Field schema for a work package (types, required/writable flags, custom fields), read from its
+   * edit form because only forms list allowed values. A user refused the form gets the plain schema.
+   */
   async getWorkPackageSchema(id: number | string): Promise<WorkPackageSchemaDTO> {
     const wp = await this.http.get<HalResource>(`/work_packages/${id}`);
     const schemaLink = wp._links?.['schema'];
     const href = (Array.isArray(schemaLink) ? schemaLink[0] : schemaLink)?.href;
     if (!href) throw new NotFoundError(`Work package ${id} exposes no schema link`, 404);
-    const schema = await this.http.get<HalResource>(href.replace(/^\/api\/v3/, ''));
-    return map.mapWorkPackageSchema(schema);
+    let formSchema: HalResource;
+    try {
+      formSchema = await this.editFormSchema(id, wp);
+    } catch (err) {
+      // A view-only user may read the schema but not open the edit form; anything else is a real failure.
+      if (!(err instanceof AuthError && err.status === 403)) throw err;
+      const schema = await this.http.get<HalResource>(href.replace(/^\/api\/v3/, ''));
+      return { ...map.mapWorkPackageSchema(schema), note: SCHEMA_WITHOUT_OPTIONS_NOTE };
+    }
+    return map.mapWorkPackageSchema(formSchema, href);
+  }
+
+  /** Field schema for a work package not created yet, from the project's create form (lists allowed values). */
+  async getNewWorkPackageSchema(projectId: string | number, type: string): Promise<WorkPackageSchemaDTO> {
+    const typeId = (await this.resolveTypeIds([type]))[0];
+    const form = await this.createForm(projectId, { _links: { type: { href: `/api/v3/types/${typeId}` } } });
+    const payloadProject = (form._embedded?.['payload'] as HalResource | undefined)?._links?.['project'];
+    const projectHref = Array.isArray(payloadProject) ? payloadProject[0]?.href : payloadProject?.href;
+    const schemaHref = `/api/v3/work_packages/schemas/${map.idFromHref(projectHref) ?? projectId}-${typeId}`;
+    return map.mapWorkPackageSchema((form._embedded?.['schema'] ?? {}) as HalResource, schemaHref);
   }
 
   async getRelations(id: number | string): Promise<RelationDTO[]> {
@@ -520,9 +544,14 @@ export class OpenProjectClient {
   }
 
   /** The edit form's schema: unlike the plain schema endpoint, it embeds allowedValues for list fields. */
-  private async editFormSchema(id: number | string, current: HalResource): Promise<Record<string, unknown>> {
+  private async editFormSchema(id: number | string, current: HalResource): Promise<HalResource> {
     const form = await this.http.post<HalResource>(`/work_packages/${id}/form`, { lockVersion: lockVersionOf(current) });
-    return (form._embedded?.['schema'] ?? {}) as Record<string, unknown>;
+    return (form._embedded?.['schema'] ?? {}) as HalResource;
+  }
+
+  /** A project's create form: validates a new work package body without saving it, and embeds allowed values. */
+  private createForm(projectId: string | number, body: Record<string, unknown>): Promise<HalResource> {
+    return this.http.post<HalResource>(`/projects/${encodeURIComponent(String(projectId))}/work_packages/form`, body);
   }
 
   /** Translate edit params into a PATCH body plus the before/after of every touched field. */

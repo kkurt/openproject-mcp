@@ -2,6 +2,10 @@
 # release whenever a vX.Y.Z tag is pushed, then lists a stable release in the MCP Registry
 # (see "Releasing" in README.md). Every publishing step can be re-run: a re-run skips what
 # is already out, and completes a GitHub release left without its tarball or as a draft.
+#
+# Two jobs: "build" installs the dependencies, tests and packs with a read-only token, and
+# hands the tarball on as an artifact; "publish" holds the publishing rights (OIDC, release
+# write) and runs no dependency code: it installs nothing and publishes the tarball as is.
 name: Release
 
 on:
@@ -9,17 +13,15 @@ on:
     tags: ['v*']
 
 permissions:
-  contents: write # create the release and upload its asset
-  id-token: write # npm trusted publishing and the MCP Registry login (OIDC): no token is stored anywhere
+  contents: read
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # full history and tags, for the release notes
-          persist-credentials: false # only the gh step needs the token, via GH_TOKEN
+          persist-credentials: false
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1; pnpm version comes from packageManager
 
@@ -38,6 +40,44 @@ jobs:
             exit 1
           fi
           node scripts/sync-version.mjs --check
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm build
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm lint
+      - run: pnpm release:pack # bundles, packs and smoke-tests the tarball
+
+      # overwrite: a "re-run all jobs" uploads it again under the same name.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tarball
+          path: release/openproject-agent-*.tgz
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the release and upload its asset
+      id-token: write # npm trusted publishing and the MCP Registry login (OIDC): no token is stored anywhere
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # full history and tags, for the release notes
+          persist-credentials: false # only the gh step needs the token, via GH_TOKEN
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      # The build job's tarball, from this run (a re-run of this job alone finds it too).
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tarball
+          path: release
 
       # The MCP Registry entry is checked before anything is published.
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
@@ -68,14 +108,6 @@ jobs:
             exit 1
           fi
 
-      - run: pnpm install --frozen-lockfile
-
-      - run: pnpm build
-      - run: pnpm typecheck
-      - run: pnpm test
-      - run: pnpm lint
-      - run: pnpm release:pack # bundles, packs and smoke-tests the tarball
-
       # npm first: this step is idempotent, so a failed GitHub release step can be re-run.
       - name: Publish to npm
         run: |
@@ -89,7 +121,8 @@ jobs:
             echo "openproject-agent@$version is already on npm; not publishing it again."
           else
             # "./" keeps npm from reading release/<file> as a GitHub owner/repo shorthand.
-            npm publish "./release/openproject-agent-$version.tgz" --tag "$dist_tag"
+            # A tarball runs no lifecycle scripts; --ignore-scripts keeps it that way.
+            npm publish "./release/openproject-agent-$version.tgz" --tag "$dist_tag" --ignore-scripts
           fi
 
       - name: Release notes

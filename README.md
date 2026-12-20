@@ -458,15 +458,17 @@ tags `vX.Y.Z`.
 Keep npm lifecycle scripts enabled (no `--ignore-scripts`): that copy step is one of them, and
 CI rejects a tag whose files are out of step (`node scripts/sync-version.mjs --check`).
 
-The pushed tag runs [`.github/workflows/release.yml`](.github/workflows/release.yml): it
-checks the tag against `package.json`, validates [`server.json`](server.json) (an outdated
-`$schema`, which publishing would refuse, fails it), builds,
-type-checks, tests, lints, bundles and smoke-tests the tarball, publishes it to npm, creates
-the GitHub release with the commits since the previous release as notes, and lists a stable
-release in the [MCP Registry](https://registry.modelcontextprotocol.io) as
-`io.github.kkurt/openproject-agent` (GitHub OIDC login; `mcp-publisher` is pinned and its
-signature verified). A failed run can be re-run: steps whose result is already out are
-skipped, and a GitHub release left without its tarball or as a draft is completed.
+The pushed tag runs [`.github/workflows/release.yml`](.github/workflows/release.yml) in two
+jobs. The first, with a read-only token, checks the tag against `package.json`, builds,
+type-checks, tests, lints, bundles and smoke-tests the tarball. The second alone holds the
+publishing rights (GitHub OIDC login, release write) and runs no dependency code: it takes the
+first job's tarball as is, validates [`server.json`](server.json) (an outdated `$schema`, which
+publishing would refuse, fails it), publishes the tarball to npm, creates the GitHub release with
+the commits since the previous release as notes, and lists a stable release in the
+[MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.kkurt/openproject-agent`
+(`mcp-publisher` is pinned and its signature verified). A failed run can be re-run, the
+publishing job on its own too: steps whose result is already out are skipped, and a GitHub
+release left without its tarball or as a draft is completed.
 
 For a release candidate, `npm version prerelease --preid rc -m "chore(release): v%s"` gives
 `X.Y.Z-rc.N`: it is published under the npm `next` dist-tag (`npm install -g
@@ -493,6 +495,11 @@ What changed in each release, newest first. Changes merged but not released yet 
   leaves your machine — the OpenProject host cannot be resolved, refuses the connection or does
   not answer the connect — is now retried like a read, and its error no longer says the change may
   have been applied. A write that may have reached OpenProject is still not sent again.
+
+**Changed**
+- Release workflow: publishing (npm, GitHub release, MCP Registry) runs in a job of its own, the
+  only one with the publishing rights; it installs nothing and publishes the tarball the build job
+  tested. Building and testing run with a read-only token.
 
 ### 0.4.1 — 2026-12-21
 

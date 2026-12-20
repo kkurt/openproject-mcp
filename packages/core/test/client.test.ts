@@ -458,6 +458,30 @@ describe('status transitions from the form', () => {
   });
 });
 
+describe('form requests write nothing, so they are resent after a 5xx', () => {
+  const calls: Array<[string, (c: OpenProjectClient) => Promise<unknown>]> = [
+    ['getAllowedStatusTransitions', (c) => c.getAllowedStatusTransitions(42)],
+    ['getWorkPackageSchema', (c) => c.getWorkPackageSchema(42)],
+    ['previewWorkPackageEdit', (c) => c.previewWorkPackageEdit(42, { subject: 'Renamed' })],
+    ['getNewWorkPackageSchema', (c) => c.getNewWorkPackageSchema('demo', 'Task')],
+  ];
+
+  it.each(calls)('%s', async (_name, call) => {
+    let forms = 0;
+    const form = (): Response => (++forms === 1 ? new HttpResponse('boom', { status: 503 }) : HttpResponse.json(editFormHal({})));
+    server.use(
+      http.get(`${BASE}/api/v3/work_packages/42`, () =>
+        HttpResponse.json(workPackageHal({ _links: { schema: { href: '/api/v3/work_packages/schemas/6-7' } } })),
+      ),
+      http.get(`${BASE}/api/v3/types`, () => HttpResponse.json(halCollection([typeHal(1, 'Task')]))),
+      http.post(`${BASE}/api/v3/work_packages/42/form`, form),
+      http.post(`${BASE}/api/v3/projects/demo/work_packages/form`, form),
+    );
+    await call(new OpenProjectClient({ url: BASE, apiKey: 'secret', timeoutMs: 0, sleep: async () => {} }));
+    expect(forms).toBe(2);
+  });
+});
+
 describe('getWorkPackage assembly', () => {
   it('combines detail, comments (non-empty), relations, attachments', async () => {
     server.use(

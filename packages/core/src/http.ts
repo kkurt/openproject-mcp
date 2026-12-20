@@ -4,8 +4,10 @@
  * Responsibilities:
  *  - Basic auth (`apikey:<key>`) and base URL (`${url}/api/v3`).
  *  - Typed errors for every non-2xx response (see ./errors).
- *  - Exponential-backoff retry for 429 and 5xx (and transient network errors),
- *    honoring `Retry-After`. `sleep` is injectable so tests stay fast/deterministic.
+ *  - Exponential-backoff retry, honoring `Retry-After`: 429 for every request;
+ *    5xx and network errors only for idempotent requests (GET, or `idempotent: true`),
+ *    because a write that failed that way may already have been applied.
+ *    `sleep` is injectable so tests stay fast/deterministic.
  *
  * The API key lives only inside the Authorization header and is never logged.
  */
@@ -34,7 +36,16 @@ export interface RequestOptions {
   query?: Record<string, string | number | boolean | undefined>;
   body?: unknown;
   headers?: Record<string, string>;
+  /**
+   * Safe to send again after a 5xx or a network failure (a second send changes
+   * nothing more than the first). Defaults to true for GET, false otherwise.
+   */
+  idempotent?: boolean;
 }
+
+/** Appended to a write that failed with a 5xx or a network error: it was not resent. */
+const UNCONFIRMED_WRITE_NOTE =
+  'The request may have reached OpenProject: check whether the change was applied before retrying.';
 
 const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -118,6 +129,11 @@ export class HttpClient {
       headers['Content-Type'] = 'application/json';
       init.body = JSON.stringify(options.body);
     }
+    // A 429 is answered before anything is done, so every request may be resent.
+    // After a 5xx or a network failure a write may already have been applied:
+    // only idempotent requests are resent, and a write's error says it may have landed.
+    const idempotent = options.idempotent ?? method === 'GET';
+    const note = idempotent ? undefined : UNCONFIRMED_WRITE_NOTE;
 
     let lastError: OpenProjectError | undefined;
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
@@ -125,8 +141,9 @@ export class HttpClient {
       try {
         res = await this.doFetch(url, init);
       } catch (err) {
-        lastError = new NetworkError((err as Error)?.message || 'network request failed', 0, { cause: err });
-        if (attempt < this.maxRetries) {
+        const message = (err as Error)?.message || 'network request failed';
+        lastError = new NetworkError(note ? `${message} ${note}` : message, 0, { cause: err });
+        if (idempotent && attempt < this.maxRetries) {
           await this.sleep(this.backoff(attempt));
           continue;
         }
@@ -136,13 +153,14 @@ export class HttpClient {
       if (res.ok) return this.parseBody<T>(res);
 
       const retryAfterMs = parseRetryAfter(res.headers.get('retry-after'));
-      const retryable = res.status === 429 || res.status >= 500;
+      const serverError = res.status >= 500;
+      const retryable = res.status === 429 || (serverError && idempotent);
       const body = await this.readErrorBody(res);
       if (retryable && attempt < this.maxRetries) {
         await this.sleep(retryAfterMs ?? this.backoff(attempt));
         continue;
       }
-      throw errorFromResponse(res.status, body, { retryAfterMs });
+      throw errorFromResponse(res.status, body, { retryAfterMs, note: serverError ? note : undefined });
     }
     // Unreachable in practice; keeps the type checker happy.
     throw lastError ?? new OpenProjectError('request failed after retries', 0);

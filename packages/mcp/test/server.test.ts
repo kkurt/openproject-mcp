@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { UnprocessableError, type OpenProjectClient } from '@openproject-agent/core';
+import { UnprocessableError, errorFromResponse, type OpenProjectClient } from '@openproject-agent/core';
 import { PassThrough } from 'node:stream';
 import { createServer, exitWhenStdinCloses } from '@openproject-agent/mcp';
 
@@ -429,6 +429,23 @@ describe('journal / schema / create tools', () => {
     expect(isError).toBe(true);
     expect(text).toContain("Risk can't be blank.");
     expect(text).toContain("Subject can't be blank.");
+  });
+
+  it('shows a failed write note once, without repeating the server message as a detail', async () => {
+    const { mcpClient } = await harness({
+      client: {
+        createWorkPackage: vi.fn(async () => {
+          throw errorFromResponse(
+            500,
+            { _type: 'Error', errorIdentifier: 'urn:openproject-org:api:v3:errors:InternalServerError', message: 'An internal error has occured.' },
+            { note: 'Check before retrying.' },
+          );
+        }),
+      },
+    });
+    const { isError, text } = await call(mcpClient, 'create_work_package', { projectId: 'demo', type: 'Task', subject: 'X' });
+    expect(isError).toBe(true);
+    expect(text).toBe('An internal error has occured. Check before retrying.');
   });
 });
 

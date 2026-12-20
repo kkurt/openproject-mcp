@@ -83,13 +83,17 @@ export function extractErrorInfo(body: unknown): { message: string; details: Ope
   return { message: 'OpenProject API error', details: [] };
 }
 
-/** Build the correct typed error for an HTTP status + parsed body. */
+/**
+ * Build the correct typed error for an HTTP status + parsed body. `note` is
+ * appended to the server's message (e.g. that a failed write may have been applied).
+ */
 export function errorFromResponse(
   status: number,
   body: unknown,
-  extra: { retryAfterMs?: number } = {},
+  extra: { retryAfterMs?: number; note?: string } = {},
 ): OpenProjectError {
-  const { message, details } = extractErrorInfo(body);
+  const { message: serverMessage, details } = extractErrorInfo(body);
+  const message = extra.note ? `${serverMessage} ${extra.note}` : serverMessage;
   const options: OpenProjectErrorOptions = { details, body, retryAfterMs: extra.retryAfterMs };
   if (status === 401 || status === 403) return new AuthError(message, status, options);
   if (status === 404) return new NotFoundError(message, status, options);

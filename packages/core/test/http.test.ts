@@ -7,6 +7,7 @@ import {
   NetworkError,
   NotFoundError,
   RateLimitError,
+  ServerError,
   UnprocessableError,
   parseRetryAfter,
 } from '@openproject-agent/core';
@@ -124,5 +125,65 @@ describe('HttpClient retry/backoff', () => {
     expect(err).toBeInstanceOf(NetworkError);
     expect(fetchImpl).toHaveBeenCalledTimes(3);
     expect(sleep).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('HttpClient write retries', () => {
+  const NOTE = /may have reached OpenProject/;
+
+  it('does not resend a POST after a 5xx, and says the write may have been applied', async () => {
+    let calls = 0;
+    server.use(
+      http.post(`${BASE}/api/v3/work_packages/1/activities`, () => {
+        calls += 1;
+        return HttpResponse.json(errBody('Bad gateway'), { status: 502 });
+      }),
+    );
+    const sleep = vi.fn(async () => {});
+    const err = (await makeClient({ sleep }).post('/work_packages/1/activities', {}).catch((e) => e)) as ServerError;
+    expect(err).toBeInstanceOf(ServerError);
+    expect(err.message).toMatch(NOTE);
+    expect(calls).toBe(1);
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it('does not resend a PATCH after a network failure, and says the write may have been applied', async () => {
+    const fetchImpl = vi.fn(async () => {
+      throw new Error('ECONNRESET');
+    });
+    const sleep = vi.fn(async () => {});
+    const client = new HttpClient({ url: BASE, apiKey: 'k', fetchImpl, sleep, timeoutMs: 0 });
+    const err = (await client.patch('/work_packages/1', { lockVersion: 1 }).catch((e) => e)) as NetworkError;
+    expect(err).toBeInstanceOf(NetworkError);
+    expect(err.message).toMatch(/ECONNRESET/);
+    expect(err.message).toMatch(NOTE);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('still retries a POST on 429, which OpenProject answers before doing anything', async () => {
+    let calls = 0;
+    server.use(
+      http.post(`${BASE}/api/v3/time_entries`, () => {
+        calls += 1;
+        if (calls === 1) return HttpResponse.json(errBody('slow down'), { status: 429 });
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+    expect(await makeClient({ sleep: async () => {} }).post('/time_entries', {})).toEqual({ ok: true });
+    expect(calls).toBe(2);
+  });
+
+  it('resends a POST marked idempotent after a 5xx', async () => {
+    let calls = 0;
+    server.use(
+      http.post(`${BASE}/api/v3/work_packages/1/form`, () => {
+        calls += 1;
+        if (calls === 1) return new HttpResponse('boom', { status: 503 });
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+    const client = makeClient({ sleep: async () => {} });
+    expect(await client.post('/work_packages/1/form', {}, { idempotent: true })).toEqual({ ok: true });
+    expect(calls).toBe(2);
   });
 });

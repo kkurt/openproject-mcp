@@ -441,6 +441,14 @@ Every change lists itself under **Unreleased** in the [Changelog](#changelog). B
 What changed in each release, newest first. Changes merged but not released yet are under
 **Unreleased**.
 
+### Unreleased
+
+**Fixed**
+- Writes (creating a work package, adding a comment, logging time, updating a work package) are
+  no longer sent again after a server error (5xx) or a network failure, which could create
+  duplicates or append the same text twice. The error now says the change may have been applied.
+  Rate-limited writes (429) and read-only requests are still retried.
+
 ### 0.2.1 — 2026-12-20
 
 **Changed**

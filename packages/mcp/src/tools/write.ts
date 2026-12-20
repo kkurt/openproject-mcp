@@ -44,9 +44,12 @@ function compactChanges(changes: WorkPackageChanges): WorkPackageChanges {
   return out;
 }
 
-/** OpenProject's message plus its per-field details (a 422 often carries several). */
+/**
+ * OpenProject's message plus its per-field details (a 422 often carries several).
+ * A detail that only repeats the message (which may carry a note after it) is left out.
+ */
 function describeApiError(err: OpenProjectError): string {
-  const details = err.details.map((d) => d.message).filter((m) => m && m !== err.message);
+  const details = err.details.map((d) => d.message).filter((m) => m && !err.message.startsWith(m));
   return details.length ? `${err.message}\n- ${details.join('\n- ')}` : err.message;
 }
 

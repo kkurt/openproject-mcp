@@ -93,6 +93,9 @@ export function hoursToIso8601(hours: number): string {
 const SCHEMA_WITHOUT_OPTIONS_NOTE =
   'Allowed values are not listed: OpenProject refused this user the edit form of the work package (403).';
 
+/** A form endpoint validates a body without saving it, so a failed form request may be resent. */
+const FORM_REQUEST = { idempotent: true };
+
 /** The schema a form embeds (with allowed values for list fields). */
 function formSchemaOf(form: HalResource): HalResource {
   return (form._embedded?.['schema'] ?? {}) as HalResource;
@@ -480,7 +483,7 @@ export class OpenProjectClient {
     // The form endpoint requires the current lockVersion in the body; omitting it
     // yields a 409 "conflicting modifications" (verified against a live instance).
     const lockVersion = await this.currentLockVersion(id);
-    const form = await this.http.post<HalResource>(`/work_packages/${id}/form`, { lockVersion });
+    const form = await this.http.post<HalResource>(`/work_packages/${id}/form`, { lockVersion }, FORM_REQUEST);
     const schema = (form._embedded as Record<string, unknown> | undefined)?.['schema'] as
       | Record<string, unknown>
       | undefined;
@@ -555,7 +558,11 @@ export class OpenProjectClient {
 
   /** The edit form's schema: unlike the plain schema endpoint, it embeds allowedValues for list fields. */
   private async editFormSchema(id: number | string, current: HalResource): Promise<HalResource> {
-    const form = await this.http.post<HalResource>(`/work_packages/${id}/form`, { lockVersion: lockVersionOf(current) });
+    const form = await this.http.post<HalResource>(
+      `/work_packages/${id}/form`,
+      { lockVersion: lockVersionOf(current) },
+      FORM_REQUEST,
+    );
     return formSchemaOf(form);
   }
 
@@ -571,7 +578,11 @@ export class OpenProjectClient {
 
   /** A project's create form: validates a new work package body without saving it, and embeds allowed values. */
   private createForm(projectId: string | number, body: Record<string, unknown>): Promise<HalResource> {
-    return this.http.post<HalResource>(`/projects/${encodeURIComponent(String(projectId))}/work_packages/form`, body);
+    return this.http.post<HalResource>(
+      `/projects/${encodeURIComponent(String(projectId))}/work_packages/form`,
+      body,
+      FORM_REQUEST,
+    );
   }
 
   /** Translate edit params into a PATCH body plus the before/after of every touched field. */
@@ -676,7 +687,7 @@ export class OpenProjectClient {
     const lockVersion = lockVersionOf(current);
     if (params.lockVersion !== undefined) assertLockVersionFresh(id, params.lockVersion, lockVersion);
     const { body, changes } = await this.buildEdit(id, current, params);
-    const form = await this.http.post<HalResource>(`/work_packages/${id}/form`, { lockVersion, ...body });
+    const form = await this.http.post<HalResource>(`/work_packages/${id}/form`, { lockVersion, ...body }, FORM_REQUEST);
     return { workPackageId: Number(id), lockVersion, changes, validationErrors: map.mapValidationErrors(form) };
   }
 

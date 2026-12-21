@@ -4,6 +4,7 @@
  * change data, so they refuse any instance that is not on localhost. Not part of `pnpm test`; run
  * `pnpm build && pnpm test:integration` (see CONTRIBUTING.md).
  */
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -227,6 +228,23 @@ describe('write tools', () => {
     const res = await call('get_attachment', { attachmentId: id });
     expect(res.isError, res.text).toBe(false);
     expect(res.text).toContain('hello from the integration test');
+  });
+});
+
+describe('--doctor', () => {
+  it('passes with the right API key, and blames a wrong one', () => {
+    const doctor = (apiKey: string) => {
+      const env = { ...process.env, OPENPROJECT_URL: op.url, OPENPROJECT_API_KEY: apiKey, OPENPROJECT_NO_ENV_FILE: '1' };
+      const { status, stdout } = spawnSync(process.execPath, [SERVER, '--doctor'], { env, encoding: 'utf8', timeout: 30_000 });
+      return { status, stdout };
+    };
+    const right = doctor(op.apiKey);
+    expect(right.stdout).toContain('All checks passed');
+    expect(right.status).toBe(0);
+    const wrong = doctor('not-the-api-key');
+    expect(wrong.stdout).toContain('✗ auth FAILED');
+    expect(wrong.stdout).toContain('the API key is wrong or revoked');
+    expect(wrong.status).toBe(2);
   });
 });
 

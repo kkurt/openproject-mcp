@@ -95,6 +95,18 @@ describe('HttpClient network failures (real fetch)', () => {
     expect(err).toBeInstanceOf(NetworkError);
     expect(err.message).toBe('fetch failed (ECONNREFUSED)');
   });
+
+  it('names the cause when an attachment download breaks off part-way', async () => {
+    const op = await serve((req, res) => {
+      res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': '100' });
+      res.write('0123456789', () => req.socket.destroy());
+    });
+    const err = (await new HttpClient({ url: op.url, apiKey: 'k', timeoutMs: 0 })
+      .getBinaryByHref('/api/v3/attachments/1/content')
+      .catch((e) => e)) as NetworkError;
+    expect(err).toBeInstanceOf(NetworkError);
+    expect(err.message).toBe('terminated (UND_ERR_SOCKET)');
+  });
 });
 
 describe('HttpClient redirects (real fetch)', () => {

@@ -86,6 +86,15 @@ describe('HttpClient network failures (real fetch)', () => {
     );
     expect(op.seen).toHaveLength(1);
   });
+
+  it('names the cause when an attachment download cannot connect', async () => {
+    const url = `http://127.0.0.1:${await closedPort()}`;
+    const err = (await new HttpClient({ url, apiKey: 'k', timeoutMs: 0 })
+      .getBinaryByHref('/api/v3/attachments/1/content')
+      .catch((e) => e)) as NetworkError;
+    expect(err).toBeInstanceOf(NetworkError);
+    expect(err.message).toBe('fetch failed (ECONNREFUSED)');
+  });
 });
 
 describe('HttpClient redirects (real fetch)', () => {

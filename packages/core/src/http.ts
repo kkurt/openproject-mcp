@@ -254,12 +254,18 @@ export class HttpClient {
    * Download binary content from a HAL href (absolute or host-relative), following redirects.
    * The API key goes only to the OpenProject origin: another origin (e.g. a signed storage
    * URL) is fetched without it, and fetch drops it on a redirect to another origin.
+   * Not retried; a network failure becomes a NetworkError like an API request's.
    */
   async getBinaryByHref(href: string): Promise<{ contentType: string | null; data: Buffer }> {
     const url = resolveHref(this.baseUrl, href);
     const headers: Record<string, string> = { Accept: '*/*' };
     if (new URL(url).origin === new URL(this.baseUrl).origin) headers['Authorization'] = this.authHeader;
-    const res = await this.doFetch(url, { method: 'GET', headers });
+    let res: Response;
+    try {
+      res = await this.doFetch(url, { method: 'GET', headers });
+    } catch (err) {
+      throw new NetworkError(fetchFailureMessage(err), 0, { cause: err });
+    }
     if (!res.ok) throw errorFromResponse(res.status, await this.readErrorBody(res));
     const data = Buffer.from(await res.arrayBuffer());
     return { contentType: res.headers.get('content-type'), data };

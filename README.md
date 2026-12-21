@@ -510,6 +510,8 @@ What changed in each release, newest first. Changes merged but not released yet 
 **Fixed**
 - A request that gets no response in time now says so, e.g.
   `Request timed out: no response within 30 s`, instead of `This operation was aborted`.
+- An attachment download that fails on the network names its cause, e.g.
+  `fetch failed (ECONNREFUSED)`, like an API request does since 0.4.3.
 
 ### 0.4.3 — 2026-12-21
 

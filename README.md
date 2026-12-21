@@ -496,7 +496,7 @@ Every change lists itself under **Unreleased** in the [Changelog](#changelog). B
 What changed in each release, newest first. Changes merged but not released yet are under
 **Unreleased**.
 
-### Unreleased
+### 0.4.3 — 2026-12-21
 
 **Fixed**
 - A redirect from the OpenProject URL is no longer followed. Following it turned a write into

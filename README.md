@@ -223,6 +223,11 @@ performs a live auth + project-listing round-trip, and ends with a one-line fix 
   `OPENPROJECT_URL`/`OPENPROJECT_API_KEY` in the registration env (and no `.env` found).
   `--doctor` shows exactly what is missing.
 - **Tools missing in an open session** — tools load at session start; start a new session.
+- **"The server at OPENPROJECT_URL answered with a redirect"** — `OPENPROJECT_URL` is not the
+  address OpenProject is served at: typically `http://` where the server redirects to
+  `https://`, or a missing sub-path. Set it to the address the message names. Redirects are
+  not followed on purpose: a followed redirect turns a write into a read (the change is lost)
+  and drops the API key on another host.
 - **`claude mcp list` says Connected but the session says "Server not found"** (Windows) —
   drive-letter casing split-brain: `~/.claude.json` can hold *two* project entries for the
   same folder (`C:/...` and `c:/...`), and the registration may have landed in the one your
@@ -488,6 +493,15 @@ Every change lists itself under **Unreleased** in the [Changelog](#changelog). B
 
 What changed in each release, newest first. Changes merged but not released yet are under
 **Unreleased**.
+
+### Unreleased
+
+**Fixed**
+- A redirect from the OpenProject URL is no longer followed. Following it turned a write
+  (comment, new or updated work package, time entry) into a read, so the change was lost but
+  reported as done; reads lost the API key on a redirect to another host. Every API request now
+  stops with an error that names the `OPENPROJECT_URL` to set, e.g. the `https://` address
+  for an `http://` one. Attachment downloads still follow redirects.
 
 ### 0.4.2 — 2026-12-21
 

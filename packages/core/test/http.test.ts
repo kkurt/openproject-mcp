@@ -7,6 +7,7 @@ import {
   NetworkError,
   NotFoundError,
   RateLimitError,
+  RedirectError,
   ServerError,
   UnprocessableError,
   parseRetryAfter,
@@ -310,5 +311,55 @@ describe('HttpClient write retries', () => {
     expect(err).toBeInstanceOf(NetworkError);
     expect(err.message).toMatch(NOTE);
     expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('HttpClient redirects', () => {
+  // What Node's fetch returns with redirect: 'manual' (measured): the 3xx itself, Location as sent.
+  const redirect = (status: number, location?: string) =>
+    vi.fn(async (_url: string, _init?: RequestInit) => {
+      return new Response('moved', { status, headers: location === undefined ? {} : { location } });
+    });
+  const START = 'The server at OPENPROJECT_URL answered with a redirect';
+  const NOT_FOLLOWED = 'redirects are not followed. Set OPENPROJECT_URL to';
+  const SERVED_AT = 'the address OpenProject is served at.';
+
+  it.each([
+    ['http to https', 'http://op.test', 301, 'https://op.test/api/v3/users/me',
+      `${START} (HTTP 301) to https://op.test/api/v3/users/me; ${NOT_FOLLOWED} https://op.test.`],
+    ['missing sub-path', 'http://h.test', 302, 'http://h.test/op/api/v3/users/me',
+      `${START} (HTTP 302) to http://h.test/op/api/v3/users/me; ${NOT_FOLLOWED} http://h.test/op.`],
+    ['relative sign-in page', 'https://op.test', 302, '/login',
+      `${START} (HTTP 302) to https://op.test/login; ${NOT_FOLLOWED} ${SERVED_AT}`],
+    ['sign-in page with a query', 'https://op.test', 303, 'https://sso.test/auth?state=abc#top',
+      `${START} (HTTP 303) to https://sso.test/auth; ${NOT_FOLLOWED} ${SERVED_AT}`],
+    ['no Location', 'https://op.test', 302, undefined, `${START} (HTTP 302); ${NOT_FOLLOWED} ${SERVED_AT}`],
+    ['unparsable Location', 'https://op.test', 307, 'http://[', `${START} (HTTP 307); ${NOT_FOLLOWED} ${SERVED_AT}`],
+  ])('refuses a redirect (%s) and says which URL to set', async (_label, url, status, location, message) => {
+    const fetchImpl = redirect(status, location);
+    const client = new HttpClient({ url, apiKey: 'k', fetchImpl, sleep: async () => {}, timeoutMs: 0 });
+    const err = (await client.get('/users/me').catch((e) => e)) as RedirectError;
+    expect(err).toBeInstanceOf(RedirectError);
+    expect(err.status).toBe(status);
+    expect(err.message).toBe(message);
+  });
+
+  it('asks fetch not to follow redirects', async () => {
+    const fetchImpl = vi.fn(async (_url: string, _init?: RequestInit) => new Response('{}'));
+    await makeClient({ fetchImpl }).post('/time_entries', {});
+    expect(fetchImpl.mock.calls[0]?.[1]?.redirect).toBe('manual');
+  });
+
+  it('does not retry a redirect, and a write gets no "may have reached" note', async () => {
+    const fetchImpl = redirect(302, 'https://op.test/elsewhere');
+    const sleep = vi.fn(async (_ms: number) => {});
+    const client = makeClient({ fetchImpl, sleep });
+    const read = await client.get('/users/me').catch((e) => e);
+    const write = (await client.post('/time_entries', {}).catch((e) => e)) as RedirectError;
+    expect(read).toBeInstanceOf(RedirectError);
+    expect(write).toBeInstanceOf(RedirectError);
+    expect(write.message).not.toMatch(/may have reached/);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(sleep).not.toHaveBeenCalled();
   });
 });

@@ -1,7 +1,8 @@
 /**
  * Typed error hierarchy for OpenProject API failures.
  *
- * Every non-2xx HTTP response is turned into one of these via {@link errorFromResponse}.
+ * Every non-2xx HTTP response is turned into one of these: a 3xx by HttpClient (which does not
+ * follow redirects), the others via {@link errorFromResponse}.
  * Errors are never swallowed and never carry the API key.
  */
 
@@ -46,6 +47,8 @@ export class OpenProjectError extends Error {
   }
 }
 
+/** 3xx — the server answered with a redirect, which HttpClient does not follow for API requests. */
+export class RedirectError extends OpenProjectError {}
 /** 401 / 403 — authentication or authorization failed. */
 export class AuthError extends OpenProjectError {}
 /** 404 — resource not found. */

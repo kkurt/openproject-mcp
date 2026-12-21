@@ -9,10 +9,12 @@
  *    because a write that failed that way may already have been applied. A network error
  *    raised before the request left this machine (DNS, connect) is retried for every request.
  *    `sleep` is injectable so tests stay fast/deterministic.
+ *  - API requests do not follow redirects: a 3xx becomes a RedirectError that says which
+ *    OPENPROJECT_URL to set (downloads still follow them, see getBinaryByHref).
  *
  * The API key lives only inside the Authorization header and is never logged.
  */
-import { NetworkError, OpenProjectError, errorFromResponse } from './errors.js';
+import { NetworkError, OpenProjectError, RedirectError, errorFromResponse } from './errors.js';
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -65,6 +67,28 @@ function neverSent(err: unknown): boolean {
   const attempts = (cause as { errors?: unknown } | null)?.errors;
   if (Array.isArray(attempts)) return attempts.length > 0 && attempts.every(beforeSending);
   return beforeSending(cause);
+}
+
+/**
+ * The error for a 3xx answer to an API request. Following it would turn a POST into a GET (301/302) and
+ * any write into a GET (303), so the write would be dropped and reported as done, and fetch drops the
+ * API key on a redirect to another origin. The message names the target without its query (which may
+ * carry sign-in state) and, when the target keeps the request's API path, the base URL that implies.
+ */
+function redirectError(status: number, location: string | null, url: string, baseUrl: string): RedirectError {
+  const start = `The server at OPENPROJECT_URL answered with a redirect (HTTP ${status})`;
+  const fix = 'redirects are not followed. Set OPENPROJECT_URL to';
+  const servedAt = 'the address OpenProject is served at';
+  if (location === null || !URL.canParse(location, url)) {
+    return new RedirectError(`${start}; ${fix} ${servedAt}.`, status);
+  }
+  const target = new URL(location, url);
+  const apiPath = new URL(url).pathname.slice(new URL(baseUrl).pathname.replace(/\/$/, '').length);
+  const implied = target.pathname.endsWith(apiPath)
+    ? `${target.origin}${target.pathname.slice(0, -apiPath.length)}`
+    : undefined;
+  const to = implied && implied !== baseUrl ? implied : servedAt;
+  return new RedirectError(`${start} to ${target.origin}${target.pathname}; ${fix} ${to}.`, status);
 }
 
 const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -163,7 +187,8 @@ export class HttpClient {
       Accept: 'application/hal+json',
       ...options.headers,
     };
-    const init: RequestInit = { method, headers };
+    // Never follow a redirect (see redirectError): the 3xx itself comes back and is reported.
+    const init: RequestInit = { method, headers, redirect: 'manual' };
     if (options.body !== undefined) {
       headers['Content-Type'] = 'application/json';
       init.body = JSON.stringify(options.body);
@@ -201,6 +226,9 @@ export class HttpClient {
       if (retryable && attempt < this.maxRetries) {
         await this.sleep(retryAfterMs ?? this.backoff(attempt));
         continue;
+      }
+      if (res.status >= 300 && res.status < 400) {
+        throw redirectError(res.status, res.headers.get('location'), url, this.baseUrl);
       }
       throw errorFromResponse(res.status, body, { retryAfterMs, note: serverError ? note : undefined });
     }

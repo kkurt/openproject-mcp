@@ -43,7 +43,8 @@ function containerExists() {
 }
 
 function removeContainer() {
-  const result = docker(['rm', '-f', CONTAINER], { capture: true });
+  // --volumes: the image declares its database and assets as volumes, which rm keeps otherwise.
+  const result = docker(['rm', '--force', '--volumes', CONTAINER], { capture: true });
   if (result.status !== 0) throw new Error(`docker rm failed: ${result.stderr.trim()}`);
 }
 
@@ -111,7 +112,8 @@ async function start(major) {
   const t1 = Date.now();
   if (containerExists()) removeContainer();
   const run = docker([
-    'run', '-d', '--name', CONTAINER, '-p', `${PORT}:80`,
+    // Loopback only: the instance keeps the seeded admin/admin login.
+    'run', '-d', '--name', CONTAINER, '-p', `127.0.0.1:${PORT}:80`,
     '-e', `SECRET_KEY_BASE=${randomBytes(64).toString('hex')}`,
     '-e', `OPENPROJECT_HOST__NAME=localhost:${PORT}`,
     '-e', 'OPENPROJECT_HTTPS=false',

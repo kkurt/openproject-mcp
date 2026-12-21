@@ -1,0 +1,73 @@
+# Runs every MCP tool against real, throwaway OpenProject containers (the oldest and the newest major
+# we support) for every push to main, every pull request and once a week, so that a change in
+# OpenProject or in this server that breaks a tool shows up before users meet it.
+name: Integration
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '0 5 * * 1' # Mondays 05:00 UTC: picks up new OpenProject patch releases of each major
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integration-${{ github.ref }}
+  # A new push to a pull request supersedes its running checks; every push to main keeps its run.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The major after the newest one in the matrix; bump both when OpenProject releases it.
+  NEXT_MAJOR: '19'
+
+jobs:
+  openproject:
+    name: OpenProject ${{ matrix.openproject }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        openproject: ['14', '18']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1; pnpm version comes from packageManager
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+
+      - name: Start OpenProject ${{ matrix.openproject }}
+        env:
+          OPENPROJECT_MAJOR: ${{ matrix.openproject }}
+        run: node scripts/openproject-it.mjs start "$OPENPROJECT_MAJOR"
+
+      - run: pnpm test:integration
+
+      - name: OpenProject log tail
+        if: failure()
+        run: docker logs --tail 150 openproject-it
+
+  newer-major:
+    name: Newer OpenProject major
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          status=$(curl -s -o /dev/null -w '%{http_code}' "https://hub.docker.com/v2/repositories/openproject/openproject/tags/$NEXT_MAJOR")
+          case "$status" in
+            404) echo "No OpenProject $NEXT_MAJOR image yet." ;;
+            200) echo "::error::OpenProject $NEXT_MAJOR is out: add it to the integration matrix and bump NEXT_MAJOR."; exit 1 ;;
+            *) echo "::error::Docker Hub answered HTTP $status for tag $NEXT_MAJOR."; exit 1 ;;
+          esac

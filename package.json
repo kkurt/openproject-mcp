@@ -15,6 +15,7 @@
     "clean": "tsc --build --clean",
     "lint": "eslint .",
     "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:watch": "vitest",
     "release:pack": "tsc --build && node scripts/pack-release.mjs",
     "version": "node scripts/sync-version.mjs && git add packages/*/package.json packages/core/src/version.ts README.md server.json"

@@ -13,5 +13,5 @@
       "@openproject-agent/orchestrator": ["./packages/orchestrator/src/index.ts"]
     }
   },
-  "include": ["packages/*/test/**/*.ts", "packages/*/src/**/*.test.ts"]
+  "include": ["packages/*/test/**/*.ts", "packages/*/src/**/*.test.ts", "packages/*/test-integration/**/*.ts"]
 }

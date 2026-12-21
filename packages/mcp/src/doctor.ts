@@ -4,7 +4,7 @@
  * doctor mode never speaks MCP): env status (masked), .env search results, and
  * a live API round-trip. Exits non-zero with a one-line fix hint on failure.
  */
-import { OpenProjectClient, OpenProjectError, RedirectError } from '@openproject-agent/core';
+import { NotFoundError, OpenProjectClient, OpenProjectError, RedirectError, ServerError } from '@openproject-agent/core';
 import { applyEnvFallback, maskValue, type EnvFallbackResult } from './env.js';
 import { DEFAULT_PROTECTED_TRANSITIONS, DEFAULT_START_STATUS } from './config.js';
 
@@ -17,6 +17,28 @@ export interface DoctorIO {
 
 function hint(line: string): string {
   return `  ➜ Fix: ${line}`;
+}
+
+/** The fix for a failure that is not about the key or its permissions. */
+function connectionHint(err: unknown): string {
+  if (err instanceof RedirectError) {
+    return hint('change OPENPROJECT_URL as the message above says, in the registration env or a .env file listed above.');
+  }
+  // A 404 on the API, or a page instead of JSON: something answers there, but not OpenProject's API.
+  if (err instanceof NotFoundError || err instanceof SyntaxError) {
+    return hint(
+      'a server answers at OPENPROJECT_URL, but not the OpenProject API. Check the address, including the sub-path if OpenProject is served under one (e.g. https://example.com/openproject).',
+    );
+  }
+  if (err instanceof ServerError) {
+    return hint('the URL is reachable, but OpenProject (or a proxy in front of it) is failing. Try again later or check the OpenProject server logs.');
+  }
+  return hint('check the URL is reachable from this machine (VPN/proxy?) and uses the correct scheme/host.');
+}
+
+/** 401/403: OpenProject judged the key or its permissions. */
+function isAuthFailure(err: unknown): boolean {
+  return err instanceof OpenProjectError && (err.status === 401 || err.status === 403);
 }
 
 export async function runDoctor(io: DoctorIO): Promise<number> {
@@ -77,15 +99,13 @@ export async function runDoctor(io: DoctorIO): Promise<number> {
     log(`✓ auth OK — logged in as: ${me.name} (id ${me.id})`);
   } catch (err) {
     // Only a 401/403 says anything about the key; anything else failed before the key was judged.
-    const authFailed = err instanceof OpenProjectError && (err.status === 401 || err.status === 403);
+    const authFailed = isAuthFailure(err);
     log(`✗ ${authFailed ? 'auth' : 'connection'} FAILED: ${(err as Error).message}`);
-    if (authFailed) {
-      log(hint('the API key is wrong or revoked. Generate a new one: OpenProject -> My account -> Access tokens.'));
-    } else if (err instanceof RedirectError) {
-      log(hint('change OPENPROJECT_URL as the message above says, in the registration env or a .env file listed above.'));
-    } else {
-      log(hint('check the URL is reachable from this machine (VPN/proxy?) and uses the correct scheme/host.'));
-    }
+    log(
+      authFailed
+        ? hint('the API key is wrong or revoked. Generate a new one: OpenProject -> My account -> Access tokens.')
+        : connectionHint(err),
+    );
     return 2;
   }
   try {
@@ -93,7 +113,11 @@ export async function runDoctor(io: DoctorIO): Promise<number> {
     log(`✓ API OK — ${projects.length} project(s) visible: ${projects.slice(0, 5).map((p) => p.identifier).join(', ')}${projects.length > 5 ? ', …' : ''}`);
   } catch (err) {
     log(`✗ project listing FAILED: ${(err as Error).message}`);
-    log(hint('the key authenticates but cannot list projects — check the account’s permissions in OpenProject.'));
+    log(
+      isAuthFailure(err)
+        ? hint('the key authenticates but cannot list projects — check the account’s permissions in OpenProject.')
+        : connectionHint(err),
+    );
     return 2;
   }
 

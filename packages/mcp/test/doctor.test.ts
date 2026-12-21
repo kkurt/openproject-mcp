@@ -96,10 +96,11 @@ describe('runDoctor', () => {
   });
 
   it.each([
-    ['a network failure', async () => new (await import('@openproject-agent/core')).NetworkError('fetch failed (ECONNREFUSED)', 0)],
-    ['a 404', async () => new (await import('@openproject-agent/core')).NotFoundError('Not found', 404)],
-    ['a 500', async () => new (await import('@openproject-agent/core')).ServerError('Internal error', 500)],
-  ])('reports %s as a connection failure with the reachability hint', async (_label, makeError) => {
+    ['a network failure', async () => new (await import('@openproject-agent/core')).NetworkError('fetch failed (ECONNREFUSED)', 0), 'VPN/proxy'],
+    ['a 404', async () => new (await import('@openproject-agent/core')).NotFoundError('Not found', 404), 'not the OpenProject API'],
+    ['a page that is not JSON', async () => new SyntaxError('Unexpected token <'), 'not the OpenProject API'],
+    ['a 500', async () => new (await import('@openproject-agent/core')).ServerError('Internal error', 500), 'OpenProject (or a proxy in front of it) is failing'],
+  ])('reports %s as a connection failure with a hint for that cause', async (_label, makeError, expected) => {
     const error = await makeError();
     const { io, lines } = harness(
       { OPENPROJECT_URL: 'https://op.test', OPENPROJECT_API_KEY: 'k' },
@@ -109,7 +110,24 @@ describe('runDoctor', () => {
     expect(code).toBe(2);
     const out = lines.join('\n');
     expect(out).toContain(`✗ connection FAILED: ${error.message}`);
-    expect(out).toContain('VPN/proxy');
+    expect(out).toContain(expected);
+    expect(out.match(/➜ Fix:/g)).toHaveLength(1);
     expect(out).not.toContain('auth FAILED');
+  });
+
+  it.each([
+    ['a 403', async () => new (await import('@openproject-agent/core')).AuthError('Forbidden', 403), 'permissions'],
+    ['a 502', async () => new (await import('@openproject-agent/core')).ServerError('Bad gateway', 502), 'is failing'],
+  ])('hints at the cause when listing projects fails with %s', async (_label, makeError, expected) => {
+    const error = await makeError();
+    const { io, lines } = harness(
+      { OPENPROJECT_URL: 'https://op.test', OPENPROJECT_API_KEY: 'k' },
+      { listProjects: vi.fn(async () => { throw error; }) },
+    );
+    expect(await runDoctor(io)).toBe(2);
+    const out = lines.join('\n');
+    expect(out).toContain(`✗ project listing FAILED: ${error.message}`);
+    expect(out).toContain(expected);
+    expect(out.match(/➜ Fix:/g)).toHaveLength(1);
   });
 });

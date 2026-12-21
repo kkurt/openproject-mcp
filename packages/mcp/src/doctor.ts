@@ -4,7 +4,7 @@
  * doctor mode never speaks MCP): env status (masked), .env search results, and
  * a live API round-trip. Exits non-zero with a one-line fix hint on failure.
  */
-import { OpenProjectClient, OpenProjectError } from '@openproject-agent/core';
+import { OpenProjectClient, OpenProjectError, RedirectError } from '@openproject-agent/core';
 import { applyEnvFallback, maskValue, type EnvFallbackResult } from './env.js';
 import { DEFAULT_PROTECTED_TRANSITIONS, DEFAULT_START_STATUS } from './config.js';
 
@@ -76,9 +76,13 @@ export async function runDoctor(io: DoctorIO): Promise<number> {
     const me = await client.getCurrentUser();
     log(`✓ auth OK — logged in as: ${me.name} (id ${me.id})`);
   } catch (err) {
-    log(`✗ auth FAILED: ${(err as Error).message}`);
-    if (err instanceof OpenProjectError && (err.status === 401 || err.status === 403)) {
+    // Only a 401/403 says anything about the key; anything else failed before the key was judged.
+    const authFailed = err instanceof OpenProjectError && (err.status === 401 || err.status === 403);
+    log(`✗ ${authFailed ? 'auth' : 'connection'} FAILED: ${(err as Error).message}`);
+    if (authFailed) {
       log(hint('the API key is wrong or revoked. Generate a new one: OpenProject -> My account -> Access tokens.'));
+    } else if (err instanceof RedirectError) {
+      log(hint('change OPENPROJECT_URL as the message above says, in the registration env or a .env file listed above.'));
     } else {
       log(hint('check the URL is reachable from this machine (VPN/proxy?) and uses the correct scheme/host.'));
     }

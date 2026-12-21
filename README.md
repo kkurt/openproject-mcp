@@ -512,6 +512,9 @@ What changed in each release, newest first. Changes merged but not released yet 
   `Request timed out: no response within 30 s`, instead of `This operation was aborted`.
 - An attachment download that fails on the network names its cause, e.g.
   `fetch failed (ECONNREFUSED)`, like an API request does since 0.4.3.
+- `--doctor` says `auth FAILED` only when OpenProject rejects the API key (401/403); any other
+  failure of the live check is `connection FAILED`. A redirect now gets a hint to change
+  `OPENPROJECT_URL` instead of the VPN/proxy one.
 
 ### 0.4.3 — 2026-12-21
 

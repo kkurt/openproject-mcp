@@ -73,6 +73,43 @@ describe('runDoctor', () => {
     );
     const code = await runDoctor(io);
     expect(code).toBe(2);
+    expect(lines.join('\n')).toContain('✗ auth FAILED: unauthorized');
     expect(lines.join('\n')).toContain('the API key is wrong or revoked');
+  });
+
+  it('reports a redirect as a connection failure and says where to change the URL', async () => {
+    const { RedirectError } = await import('@openproject-agent/core');
+    const message =
+      'The server at OPENPROJECT_URL answered with a redirect (HTTP 301) to https://op.test/api/v3/users/me; ' +
+      'redirects are not followed. Set OPENPROJECT_URL to https://op.test.';
+    const { io, lines } = harness(
+      { OPENPROJECT_URL: 'http://op.test', OPENPROJECT_API_KEY: 'k' },
+      { getCurrentUser: vi.fn(async () => { throw new RedirectError(message, 301); }) },
+    );
+    const code = await runDoctor(io);
+    expect(code).toBe(2);
+    const out = lines.join('\n');
+    expect(out).toContain(`✗ connection FAILED: ${message}`);
+    expect(out).toContain('change OPENPROJECT_URL as the message above says');
+    expect(out).not.toContain('auth FAILED');
+    expect(out).not.toContain('VPN');
+  });
+
+  it.each([
+    ['a network failure', async () => new (await import('@openproject-agent/core')).NetworkError('fetch failed (ECONNREFUSED)', 0)],
+    ['a 404', async () => new (await import('@openproject-agent/core')).NotFoundError('Not found', 404)],
+    ['a 500', async () => new (await import('@openproject-agent/core')).ServerError('Internal error', 500)],
+  ])('reports %s as a connection failure with the reachability hint', async (_label, makeError) => {
+    const error = await makeError();
+    const { io, lines } = harness(
+      { OPENPROJECT_URL: 'https://op.test', OPENPROJECT_API_KEY: 'k' },
+      { getCurrentUser: vi.fn(async () => { throw error; }) },
+    );
+    const code = await runDoctor(io);
+    expect(code).toBe(2);
+    const out = lines.join('\n');
+    expect(out).toContain(`✗ connection FAILED: ${error.message}`);
+    expect(out).toContain('VPN/proxy');
+    expect(out).not.toContain('auth FAILED');
   });
 });

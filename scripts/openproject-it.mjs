@@ -57,7 +57,7 @@ async function waitUntilHealthy(startedAt) {
   let last = 'no answer yet';
   for (;;) {
     try {
-      const res = await fetch(`${BASE_URL}/health_checks/default`);
+      const res = await fetch(`${BASE_URL}/health_checks/default`, { signal: AbortSignal.timeout(10_000) });
       if (res.ok) return;
       last = `HTTP ${res.status}`;
     } catch (err) {

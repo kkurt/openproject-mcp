@@ -67,7 +67,7 @@ jobs:
       - run: pnpm test:integration
 
       - name: OpenProject log tail
-        if: failure()
+        if: ${{ failure() && steps.start.outcome == 'success' }} # a failed start prints its own
         run: docker logs --tail 150 openproject-it
 
       - name: Stop leaves no container or volume behind
@@ -87,9 +87,10 @@ jobs:
     name: Newer OpenProject major
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - run: |
-          status=$(curl -s -o /dev/null -w '%{http_code}' "https://hub.docker.com/v2/repositories/openproject/openproject/tags/$NEXT_MAJOR")
+          status=$(curl -sS --max-time 30 --retry 3 -o /dev/null -w '%{http_code}' "https://hub.docker.com/v2/repositories/openproject/openproject/tags/$NEXT_MAJOR")
           case "$status" in
             404) echo "No OpenProject $NEXT_MAJOR image yet." ;;
             200) echo "::error::OpenProject $NEXT_MAJOR is out: add it to the integration matrix and bump NEXT_MAJOR."; exit 1 ;;

@@ -126,7 +126,9 @@ describe('read tools', () => {
       expect(res.isError, res.text).toBe(false);
       expect(Array.isArray(res.json())).toBe(true);
     } else {
+      // Only OpenProject's own 404 for the missing endpoint counts, not any failure.
       expect(res.isError).toBe(true);
+      expect(res.text).toContain('The requested resource could not be found.');
     }
   });
 
@@ -183,9 +185,24 @@ describe('write tools', () => {
   });
 
   it('log_time, then list_time_entries by work package and by project', async () => {
+    // Time on another work package too, so that a filter that is ignored shows up.
+    await ok('log_time', { workPackageId: first, hours: 0.25, comment: 'Integration test.' });
     await ok('log_time', { workPackageId: created, hours: 0.5, comment: 'Integration test.' });
-    expect(await ok('list_time_entries', { workPackageId: created })).toMatchObject({ total: 1, hoursOnPage: 0.5 });
-    expect((await ok<{ total: number }>('list_time_entries', { projectId: DEMO })).total).toBeGreaterThanOrEqual(1);
+    expect(await ok('list_time_entries', { workPackageId: created })).toMatchObject({
+      total: 1,
+      hoursOnPage: 0.5,
+      timeEntries: [{ workPackageId: created, hours: 0.5 }],
+    });
+    const inProject = await ok<{ timeEntries: Array<{ workPackageId: number }> }>('list_time_entries', { projectId: DEMO });
+    expect(inProject.timeEntries.map((e) => e.workPackageId)).toEqual(expect.arrayContaining([first, created]));
+  });
+
+  it('list_time_entries says so when time tracking is off in the project', async () => {
+    const { workPackages } = await ok<{ workPackages: Array<{ id: number }> }>('list_work_packages', { projectId: SCRUM });
+    const id = workPackages[0]?.id;
+    const res = await call('list_time_entries', { workPackageId: id });
+    expect(res.isError, res.text).toBe(true);
+    expect(res.text).toContain(`Work package ${id} shows this user no time entries`);
   });
 
   it('update_work_package_status refuses a protected transition', async () => {

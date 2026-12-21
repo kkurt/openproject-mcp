@@ -83,6 +83,14 @@ describe('error bodies that are not OpenProject errors', () => {
       'HTTP 502 with a web page instead of an API answer ("Access denied Ask IT")',
     ],
     ['a page with a long text', `<html><body>${'x'.repeat(500)}</body></html>`, `HTTP 502 with a web page instead of an API answer ("${'x'.repeat(200)}")`],
+    [
+      'a page with a lot of markup before its text',
+      `<html><head><style>${'p{}'.repeat(10_000)}</style></head><body><img src="data:,${'A'.repeat(50_000)}"><h1>Blocked</h1></body></html>`,
+      'HTTP 502 with a web page instead of an API answer ("Blocked")',
+    ],
+    ['a text that is cut inside an emoji', `<html>${'x'.repeat(199)}\u{1F6AB}</html>`, `HTTP 502 with a web page instead of an API answer ("${'x'.repeat(199)}")`],
+    ['JSON of another service', { error: 'down' }, 'HTTP 502 without an OpenProject error message'],
+    ['nothing', undefined, 'HTTP 502 without an OpenProject error message'],
     ['a page without any text', '<html><body><img src="down.png"></body></html>', 'HTTP 502 with a web page instead of an API answer'],
     ['an XHTML page', '<?xml version="1.0"?>\n<!-- proxy -->\n<!DOCTYPE html PUBLIC "x"><html><title>Down</title></html>', 'HTTP 502 with a web page instead of an API answer ("Down")'],
     ['XML that is no page', '<?xml version="1.0"?><error>Down</error>', '<?xml version="1.0"?><error>Down</error>'],
@@ -92,6 +100,13 @@ describe('error bodies that are not OpenProject errors', () => {
     expect(err).toBeInstanceOf(ServerError);
     expect(err.message).toBe(message);
     expect(err.body).toBe(body);
+  });
+
+  it('reads a large malformed page without delay', () => {
+    // Each of these made a search start over at every repetition: seconds instead of milliseconds.
+    const start = performance.now();
+    for (const piece of ['<!--', '<?', '<title', '<script', '<']) errorFromResponse(502, '<html>' + piece.repeat(300_000 / piece.length));
+    expect(performance.now() - start).toBeLessThan(2_000);
   });
 });
 

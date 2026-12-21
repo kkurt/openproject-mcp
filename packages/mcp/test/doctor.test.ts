@@ -102,8 +102,8 @@ describe('runDoctor', () => {
   it.each([
     ['a login page', 401, 'text/html', '<html><head><title>Sign in</title></head></html>', 'HTTP 401 with a web page instead of an API answer ("Sign in")'],
     ['plain text', 403, 'text/plain', 'Forbidden', 'Forbidden'],
-    ['JSON of its own', 403, 'application/json', '{"error":"blocked"}', 'OpenProject API error'],
-    ['no text at all', 401, 'text/plain', '', 'OpenProject API error'],
+    ['JSON of its own', 403, 'application/json', '{"error":"blocked"}', 'HTTP 403 without an OpenProject error message'],
+    ['no text at all', 401, 'text/plain', '', 'HTTP 401 without an OpenProject error message'],
   ])('does not blame the key when a proxy answers 401/403 with %s', async (_label, status, type, body, message) => {
     const { code, out } = await doctorAgainst(status, type, body);
     expect(code).toBe(2);

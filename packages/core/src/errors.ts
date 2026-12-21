@@ -67,10 +67,11 @@ export class NetworkError extends OpenProjectError {}
 export class NotOpenProjectError extends OpenProjectError {}
 
 /** Pull a human message + per-field details out of an OpenProject HAL error body. */
-export function extractErrorInfo(body: unknown): { message: string; details: OpenProjectErrorDetail[] } {
+export function extractErrorInfo(status: number, body: unknown): { message: string; details: OpenProjectErrorDetail[] } {
+  const noMessage = `HTTP ${status} without an OpenProject error message`;
   if (body && typeof body === 'object') {
     const b = body as Record<string, unknown>;
-    const message = typeof b['message'] === 'string' ? b['message'] : 'OpenProject API error';
+    const message = typeof b['message'] === 'string' ? b['message'] : noMessage;
     const details: OpenProjectErrorDetail[] = [];
     const embedded = b['_embedded'] as Record<string, unknown> | undefined;
     const errs = embedded?.['errors'];
@@ -93,7 +94,7 @@ export function extractErrorInfo(body: unknown): { message: string; details: Ope
   if (typeof body === 'string' && body.trim()) {
     return { message: body, details: [] };
   }
-  return { message: 'OpenProject API error', details: [] };
+  return { message: noMessage, details: [] };
 }
 
 /**
@@ -102,13 +103,16 @@ export function extractErrorInfo(body: unknown): { message: string; details: Ope
  */
 function htmlPageMessage(status: number, body: unknown): string | undefined {
   if (typeof body !== 'string') return undefined;
-  // The start is enough, and keeps the searches fast however large or malformed the page is.
-  const start = body.slice(0, 10_000).replace(/<\?[^>]*>|<!--[^]*?-->/g, '');
-  if (!/^\s*<(!doctype html|html)\b/i.test(start)) return undefined;
-  const title = /<title[^>]*>([^<]*)</i.exec(start)?.[1] ?? '';
-  // An unclosed script or tag runs to the end, so each search passes over the page only once.
-  const text = start.replace(/<(script|style)\b[^]*?(?:<\/\1>|$)/gi, ' ').replace(/<[^>]*(?:>|$)/g, ' ');
-  const says = [title, text].map((s) => s.replace(/\s+/g, ' ').trim().slice(0, 200)).find((s) => s !== '');
+  // In every search here an unclosed tag or comment runs to the end (`|$`), so it passes over the page only
+  // once: without that, a malformed page takes seconds. The cut bounds the rest.
+  const page = body.slice(0, 1_000_000).replace(/<\?[^>]*(?:>|$)|<!--[^]*?(?:-->|$)/g, '');
+  if (!/^\s*<(!doctype html|html)\b/i.test(page)) return undefined;
+  const title = /<title[^>]*(?:>([^<]*)|$)/i.exec(page)?.[1] ?? '';
+  const text = page.replace(/<(script|style)\b[^]*?(?:<\/\1>|$)/gi, ' ').replace(/<[^>]*(?:>|$)/g, ' ');
+  // The last replace drops half of an emoji that the cut at 200 split.
+  const says = [title, text]
+    .map((s) => s.replace(/\s+/g, ' ').trim().slice(0, 200).replace(/[\ud800-\udbff]$/, ''))
+    .find((s) => s !== '');
   return `HTTP ${status} with a web page instead of an API answer${says ? ` ("${says}")` : ''}`;
 }
 
@@ -121,7 +125,7 @@ export function errorFromResponse(
   body: unknown,
   extra: { retryAfterMs?: number; note?: string } = {},
 ): OpenProjectError {
-  const info = extractErrorInfo(body);
+  const info = extractErrorInfo(status, body);
   const details = info.details;
   const message = htmlPageMessage(status, body) ?? info.message;
   const options: OpenProjectErrorOptions = { details, body, retryAfterMs: extra.retryAfterMs, note: extra.note };

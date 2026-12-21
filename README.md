@@ -510,9 +510,10 @@ What changed in each release, newest first. Changes merged but not released yet 
   5xx. It used to suggest checking the network for all of these.
 
 **Fixed**
-- A response that starts and then stops arriving now fails after 30 seconds without data instead of
-  about 5 minutes. A slow download that keeps arriving is not cut. Like other network failures, a read
-  is retried, and a write is not: its error says to check whether the change was applied.
+- A response that starts and then stops arriving, or breaks off, is now handled like any other network
+  failure. Each attempt gives up after 30 seconds without data (it was about 5 minutes). A read is
+  retried; a write is not, and its error says to check whether the change was applied. Attachment
+  downloads are not retried, and a slow one that keeps arriving is not cut.
 
 ### 0.4.6 — 2026-12-22
 

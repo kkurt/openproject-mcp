@@ -329,6 +329,10 @@ describe('HttpClient redirects', () => {
       `${START} (HTTP 301) to https://op.test/api/v3/users/me; ${NOT_FOLLOWED} https://op.test.`],
     ['missing sub-path', 'http://h.test', 302, 'http://h.test/op/api/v3/users/me',
       `${START} (HTTP 302) to http://h.test/op/api/v3/users/me; ${NOT_FOLLOWED} http://h.test/op.`],
+    ['sub-path kept', 'http://h.test/op', 301, 'https://h.test/op/api/v3/users/me',
+      `${START} (HTTP 301) to https://h.test/op/api/v3/users/me; ${NOT_FOLLOWED} https://h.test/op.`],
+    ['sub-path dropped', 'http://h.test/op', 302, 'http://h.test/api/v3/users/me',
+      `${START} (HTTP 302) to http://h.test/api/v3/users/me; ${NOT_FOLLOWED} http://h.test.`],
     ['relative sign-in page', 'https://op.test', 302, '/login',
       `${START} (HTTP 302) to https://op.test/login; ${NOT_FOLLOWED} ${SERVED_AT}`],
     ['sign-in page with a query', 'https://op.test', 303, 'https://sso.test/auth?state=abc#top',
@@ -342,6 +346,13 @@ describe('HttpClient redirects', () => {
     expect(err).toBeInstanceOf(RedirectError);
     expect(err.status).toBe(status);
     expect(err.message).toBe(message);
+  });
+
+  it('derives the URL to set from the path when the request has a query', async () => {
+    const fetchImpl = redirect(301, 'https://op.test/api/v3/projects?pageSize=200');
+    const client = new HttpClient({ url: 'http://op.test', apiKey: 'k', fetchImpl, timeoutMs: 0 });
+    const err = (await client.get('/projects', { query: { pageSize: 200 } }).catch((e) => e)) as RedirectError;
+    expect(err.message).toBe(`${START} (HTTP 301) to https://op.test/api/v3/projects; ${NOT_FOLLOWED} https://op.test.`);
   });
 
   it('asks fetch not to follow redirects', async () => {

@@ -5,6 +5,7 @@
  * a live API round-trip. Exits non-zero with a one-line fix hint on failure.
  */
 import {
+  AuthError,
   NotFoundError,
   NotOpenProjectError,
   OpenProjectClient,
@@ -44,6 +45,12 @@ function connectionHint(err: unknown): string {
   if (err instanceof RateLimitError) {
     return hint('the URL is reachable, but the server is limiting requests (HTTP 429). Wait a moment and try again.');
   }
+  // A 401/403 that isKeyRejected() did not recognise.
+  if (err instanceof AuthError) {
+    return hint(
+      `the HTTP ${err.status} does not look like an answer of the OpenProject API, but of something in front of it (a proxy, a firewall or a login page). Make sure requests from this machine to /api/v3 get through it, and check the address in OPENPROJECT_URL. If it replaces OpenProject's error messages with its own, the API key may still be wrong.`,
+    );
+  }
   // Mostly a 400: OpenProject refuses a host name it is not configured with, a web server http:// on an https port.
   if (err instanceof OpenProjectError && err.status > 0) {
     return hint(
@@ -53,9 +60,9 @@ function connectionHint(err: unknown): string {
   return hint('check the URL is reachable from this machine (VPN/proxy?) and uses the correct scheme/host.');
 }
 
-/** 401/403: OpenProject judged the key or its permissions. */
-function isAuthFailure(err: unknown): boolean {
-  return err instanceof OpenProjectError && (err.status === 401 || err.status === 403);
+/** OpenProject itself judged the key or its permissions: its 401/403 is always a JSON object of `_type` "Error". */
+function isKeyRejected(err: unknown): boolean {
+  return err instanceof AuthError && (err.body as { _type?: unknown } | null | undefined)?._type === 'Error';
 }
 
 export async function runDoctor(io: DoctorIO): Promise<number> {
@@ -115,8 +122,8 @@ export async function runDoctor(io: DoctorIO): Promise<number> {
     const me = await client.getCurrentUser();
     log(`✓ auth OK — logged in as: ${me.name} (id ${me.id})`);
   } catch (err) {
-    // Only a 401/403 says anything about the key; anything else failed before the key was judged.
-    const authFailed = isAuthFailure(err);
+    // Only OpenProject's own 401/403 says anything about the key; anything else failed before the key was judged.
+    const authFailed = isKeyRejected(err);
     log(`✗ ${authFailed ? 'auth' : 'connection'} FAILED: ${(err as Error).message}`);
     log(
       authFailed
@@ -131,7 +138,7 @@ export async function runDoctor(io: DoctorIO): Promise<number> {
   } catch (err) {
     log(`✗ project listing FAILED: ${(err as Error).message}`);
     log(
-      isAuthFailure(err)
+      isKeyRejected(err)
         ? hint('the key authenticates but cannot list projects — check the account’s permissions in OpenProject.')
         : connectionHint(err),
     );

@@ -23,6 +23,25 @@ function harness(env: NodeJS.ProcessEnv, clientOverrides: Record<string, unknown
   };
 }
 
+/** Runs the doctor with the real client against a local server that gives this answer to every request. */
+async function doctorAgainst(status: number, type: string, body: string) {
+  const server = http.createServer((_req, res) => {
+    res.writeHead(status, { 'content-type': type });
+    res.end(body);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const lines: string[] = [];
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const env = { OPENPROJECT_URL: url, OPENPROJECT_API_KEY: 'k', OPENPROJECT_NO_ENV_FILE: '1' };
+    const code = await runDoctor({ log: (l) => lines.push(l), env });
+    return { code, out: lines.join('\n') };
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
 describe('runDoctor', () => {
   it('fails fast with a hint when the API key is missing, and never prints secrets', async () => {
     // OPENPROJECT_NO_ENV_FILE isolates the test from the developer's real .env.
@@ -67,16 +86,31 @@ describe('runDoctor', () => {
     expect(empty.lines.join('\n')).toContain('<empty> (no protected transitions)');
   });
 
-  it('returns 2 with a rotate hint on auth failure', async () => {
-    const { AuthError } = await import('@openproject-agent/core');
-    const { io, lines } = harness(
-      { OPENPROJECT_URL: 'https://op.test', OPENPROJECT_API_KEY: 'bad' },
-      { getCurrentUser: vi.fn(async () => { throw new AuthError('unauthorized', 401); }) },
-    );
-    const code = await runDoctor(io);
+  it('returns 2 with a rotate hint when OpenProject rejects the key', async () => {
+    // What OpenProject answers to a wrong key (lib/api/root.rb).
+    const body = {
+      _type: 'Error',
+      errorIdentifier: 'urn:openproject-org:api:v3:errors:Unauthenticated',
+      message: 'You did not provide the correct credentials.',
+    };
+    const { code, out } = await doctorAgainst(401, 'application/hal+json; charset=utf-8', JSON.stringify(body));
     expect(code).toBe(2);
-    expect(lines.join('\n')).toContain('✗ auth FAILED: unauthorized');
-    expect(lines.join('\n')).toContain('the API key is wrong or revoked');
+    expect(out).toContain('✗ auth FAILED: You did not provide the correct credentials.');
+    expect(out).toContain('the API key is wrong or revoked');
+  });
+
+  it.each([
+    ['a login page', 401, 'text/html', '<html><head><title>Sign in</title></head></html>', 'HTTP 401 with a web page instead of an API answer ("Sign in")'],
+    ['plain text', 403, 'text/plain', 'Forbidden', 'Forbidden'],
+    ['JSON of its own', 403, 'application/json', '{"error":"blocked"}', 'OpenProject API error'],
+    ['no text at all', 401, 'text/plain', '', 'OpenProject API error'],
+  ])('does not blame the key when a proxy answers 401/403 with %s', async (_label, status, type, body, message) => {
+    const { code, out } = await doctorAgainst(status, type, body);
+    expect(code).toBe(2);
+    expect(out).toContain(`✗ connection FAILED: ${message}\n`);
+    expect(out).toContain(`the HTTP ${status} does not look like an answer of the OpenProject API`);
+    expect(out.match(/➜ Fix:/g)).toHaveLength(1);
+    expect(out).not.toContain('auth FAILED');
   });
 
   it('reports a redirect as a connection failure and says where to change the URL', async () => {
@@ -131,29 +165,17 @@ describe('runDoctor', () => {
       'connection FAILED: HTTP 404 with a web page instead of an API answer ("Page not found")',
     ],
   ])('does not take %s for OpenProject', async (_label, status, type, body, expected) => {
-    const server = http.createServer((_req, res) => {
-      res.writeHead(status, { 'content-type': type });
-      res.end(body);
-    });
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    try {
-      const lines: string[] = [];
-      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-      const env = { OPENPROJECT_URL: url, OPENPROJECT_API_KEY: 'k', OPENPROJECT_NO_ENV_FILE: '1' };
-      expect(await runDoctor({ log: (l) => lines.push(l), env })).toBe(2);
-      const out = lines.join('\n');
-      expect(out).toContain(expected);
-      expect(out).toContain('not the OpenProject API');
-      expect(out).not.toContain('nothing here');
-      expect(out).not.toContain('auth OK');
-    } finally {
-      server.closeAllConnections();
-      await new Promise((resolve) => server.close(resolve));
-    }
+    const { code, out } = await doctorAgainst(status, type, body);
+    expect(code).toBe(2);
+    expect(out).toContain(expected);
+    expect(out).toContain('not the OpenProject API');
+    expect(out).not.toContain('nothing here');
+    expect(out).not.toContain('auth OK');
   });
 
   it.each([
-    ['a 403', async () => new (await import('@openproject-agent/core')).AuthError('Forbidden', 403), 'permissions'],
+    ['a 403', async () => new (await import('@openproject-agent/core')).AuthError('Forbidden', 403, { body: { _type: 'Error' } }), 'permissions'],
+    ['a 403 page', async () => new (await import('@openproject-agent/core')).AuthError('Blocked', 403, { body: '<html>' }), 'the HTTP 403 does not look like'],
     ['a 502', async () => new (await import('@openproject-agent/core')).ServerError('Bad gateway', 502), 'is failing'],
   ])('hints at the cause when listing projects fails with %s', async (_label, makeError, expected) => {
     const error = await makeError();

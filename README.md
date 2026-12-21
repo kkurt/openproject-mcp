@@ -496,7 +496,7 @@ Every change lists itself under **Unreleased** in the [Changelog](#changelog). B
 What changed in each release, newest first. Changes merged but not released yet are under
 **Unreleased**.
 
-### Unreleased
+### 0.4.5 — 2026-12-21
 
 **Fixed**
 - `get_work_package` and `create_relation` (dry runs too) work again on OpenProject 15 and later.

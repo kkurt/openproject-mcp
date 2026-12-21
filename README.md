@@ -502,6 +502,13 @@ Every change lists itself under **Unreleased** in the [Changelog](#changelog). B
 What changed in each release, newest first. Changes merged but not released yet are under
 **Unreleased**.
 
+### Unreleased
+
+**Fixed**
+- `--doctor` blames the API key only when OpenProject itself rejects it. A 401 or 403 from something in
+  front of OpenProject (a proxy, a firewall or a login page) is a failed connection, with its own hint.
+- An error that comes back as a web page without a title now shows the start of the page's text.
+
 ### 0.4.8 — 2026-12-22
 
 **Fixed**

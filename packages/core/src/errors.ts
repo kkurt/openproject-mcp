@@ -61,7 +61,7 @@ export class UnprocessableError extends OpenProjectError {}
 export class RateLimitError extends OpenProjectError {}
 /** 5xx — server side failure. */
 export class ServerError extends OpenProjectError {}
-/** Transport failure (DNS, socket, timeout) before any HTTP status was received. status === 0. */
+/** Transport failure (DNS, socket, timeout) before a complete response was received. status === 0. */
 export class NetworkError extends OpenProjectError {}
 
 /** Pull a human message + per-field details out of an OpenProject HAL error body. */

@@ -5,7 +5,7 @@
 import http from 'node:http';
 import net, { type AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { HttpClient, NetworkError, RedirectError } from '@openproject-agent/core';
+import { AuthError, HttpClient, NetworkError, RedirectError } from '@openproject-agent/core';
 
 interface Seen {
   method: string;
@@ -85,6 +85,78 @@ describe('HttpClient network failures (real fetch)', () => {
       /^Request timed out: no response within 0\.2 s\. The request may have reached OpenProject/,
     );
     expect(op.seen).toHaveLength(1);
+  });
+
+  /** Sends headers and the start of a body, then nothing more. */
+  const stall =
+    (status: number) =>
+    (_req: http.IncomingMessage, res: http.ServerResponse): void => {
+      res.writeHead(status, { 'content-type': 'application/json' });
+      res.write('{"_type":');
+    };
+
+  it('resends a read whose response stops arriving, and says so', async () => {
+    const op = await serve(stall(200));
+    const client = new HttpClient({ url: op.url, apiKey: 'k', sleep: async () => {}, maxRetries: 1, timeoutMs: 200 });
+    const err = (await client.get('/users/me').catch((e) => e)) as NetworkError;
+    expect(err).toBeInstanceOf(NetworkError);
+    expect(err.message).toBe('Request timed out: the response stopped arriving for 0.2 s');
+    expect(op.seen).toHaveLength(2);
+  });
+
+  it('does not resend a write whose response stops arriving', async () => {
+    const op = await serve(stall(201));
+    const client = new HttpClient({ url: op.url, apiKey: 'k', sleep: async () => {}, maxRetries: 2, timeoutMs: 200 });
+    const err = (await client.post('/time_entries', {}).catch((e) => e)) as NetworkError;
+    expect(err).toBeInstanceOf(NetworkError);
+    expect(err.message).toMatch(/stopped arriving for 0\.2 s\. The request may have reached OpenProject/);
+    expect(op.seen).toHaveLength(1);
+  });
+
+  it('keeps the status of an error response that stops arriving', async () => {
+    const op = await serve(stall(403));
+    const err = await new HttpClient({ url: op.url, apiKey: 'k', timeoutMs: 200 }).get('/users/me').catch((e) => e);
+    expect(err).toBeInstanceOf(AuthError);
+    expect((err as AuthError).message).toBe(
+      'The response body could not be read: Request timed out: the response stopped arriving for 0.2 s',
+    );
+  });
+
+  it('stops an attachment download that stops arriving', async () => {
+    const op = await serve(stall(200));
+    const err = (await new HttpClient({ url: op.url, apiKey: 'k', timeoutMs: 200 })
+      .getBinaryByHref('/api/v3/attachments/1/content')
+      .catch((e) => e)) as NetworkError;
+    expect(err).toBeInstanceOf(NetworkError);
+    expect(err.message).toBe('Request timed out: the response stopped arriving for 0.2 s');
+  });
+
+  it('does not cut a slow download that keeps arriving for longer than the timeout', async () => {
+    const op = await serve((_req, res) => {
+      res.writeHead(200, { 'content-type': 'text/plain' });
+      let sent = 0;
+      const timer = setInterval(() => {
+        res.write('x');
+        if (++sent === 12) {
+          clearInterval(timer);
+          res.end();
+        }
+      }, 100);
+    });
+    const { data } = await new HttpClient({ url: op.url, apiKey: 'k', timeoutMs: 600 }).getBinaryByHref(
+      '/api/v3/attachments/1/content',
+    );
+    expect(data.toString()).toBe('x'.repeat(12));
+  });
+
+  it('resends a read whose response breaks off part-way', async () => {
+    const op = await serve((req, res) => {
+      if (op.seen.length > 1) return json(res, '{"ok":true}');
+      res.writeHead(200, { 'content-type': 'application/json', 'content-length': '100' });
+      res.write('{"ok"', () => req.socket.destroy());
+    });
+    const client = new HttpClient({ url: op.url, apiKey: 'k', sleep: async () => {}, timeoutMs: 0 });
+    expect(await client.get('/users/me')).toEqual({ ok: true });
   });
 
   it('names the cause when an attachment download cannot connect', async () => {

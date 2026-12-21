@@ -34,7 +34,10 @@ export interface HttpClientOptions {
   maxRetries?: number;
   /** Base backoff delay in ms (grows as base * 2^attempt). Default 500. */
   backoffBaseMs?: number;
-  /** Per-request timeout in ms. Default 30000. 0 disables. */
+  /**
+   * How long to wait, in ms, for the response to start and then for each next part of its body.
+   * A slow download that keeps arriving is not cut. Default 30000. 0 disables.
+   */
   timeoutMs?: number;
 }
 
@@ -176,15 +179,16 @@ export class HttpClient {
     return this.backoffBaseMs * 2 ** attempt;
   }
 
+  private timeoutError(what: string): DOMException {
+    return new DOMException(`Request timed out: ${what} ${this.timeoutMs / 1000} s`, 'TimeoutError');
+  }
+
   private async doFetch(url: string, init: RequestInit): Promise<Response> {
     if (!this.timeoutMs) return this.fetchImpl(url, init);
     const controller = new AbortController();
     // fetch rejects with the abort reason, so the error says it timed out (not "This operation was aborted").
     const timer = setTimeout(
-      () =>
-        controller.abort(
-          new DOMException(`Request timed out: no response within ${this.timeoutMs / 1000} s`, 'TimeoutError'),
-        ),
+      () => controller.abort(this.timeoutError('no response within')),
       this.timeoutMs,
     );
     try {
@@ -192,6 +196,37 @@ export class HttpClient {
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  /**
+   * The whole response body, failing when nothing more arrives for `timeoutMs`. It cancels the body
+   * itself: the signal given to fetch need not reach a body once fetch has returned.
+   */
+  private async readBody(res: Response): Promise<Buffer> {
+    if (!res.body) return Buffer.alloc(0);
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let stalled: { error: DOMException; cancelled: Promise<void> } | undefined;
+    const timer = this.timeoutMs
+      ? setTimeout(() => {
+          const error = this.timeoutError('the response stopped arriving for');
+          stalled = { error, cancelled: reader.cancel(error) };
+        }, this.timeoutMs)
+      : undefined;
+    try {
+      // Cancelling ends a pending read as if the body were complete, so `stalled` is checked after it.
+      for (let part = await reader.read(); !part.done; part = await reader.read()) {
+        chunks.push(part.value);
+        timer?.refresh();
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+    if (stalled) {
+      await stalled.cancelled;
+      throw stalled.error;
+    }
+    return Buffer.concat(chunks);
   }
 
   async request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
@@ -216,8 +251,10 @@ export class HttpClient {
     let lastError: OpenProjectError | undefined;
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
       let res: Response;
+      let data: Buffer | undefined;
       try {
         res = await this.doFetch(url, init);
+        if (res.ok) data = await this.readBody(res);
       } catch (err) {
         const unsent = neverSent(err);
         lastError = new NetworkError(fetchFailureMessage(err), 0, {
@@ -231,7 +268,7 @@ export class HttpClient {
         throw lastError;
       }
 
-      if (res.ok) return this.parseBody<T>(res);
+      if (data) return this.parseBody<T>(data);
 
       const retryAfterMs = parseRetryAfter(res.headers.get('retry-after'));
       const serverError = res.status >= 500;
@@ -265,19 +302,24 @@ export class HttpClient {
     };
     const res = await this.doFetch(url, { method: 'GET', headers }).catch(toNetworkError);
     if (!res.ok) throw errorFromResponse(res.status, await this.readErrorBody(res));
-    const data = Buffer.from(await res.arrayBuffer().catch(toNetworkError));
+    const data = await this.readBody(res).catch(toNetworkError);
     return { contentType: res.headers.get('content-type'), data };
   }
 
-  private async parseBody<T>(res: Response): Promise<T> {
-    if (res.status === 204) return undefined as T;
-    const text = await res.text();
+  private parseBody<T>(data: Buffer): T {
+    const text = new TextDecoder().decode(data);
     if (!text) return undefined as T;
     return JSON.parse(text) as T;
   }
 
   private async readErrorBody(res: Response): Promise<unknown> {
-    const text = await res.text().catch(() => '');
+    let text: string;
+    try {
+      text = new TextDecoder().decode(await this.readBody(res));
+    } catch (err) {
+      // The status is what callers act on: keep it, and say why OpenProject's own message is missing.
+      return `The response body could not be read: ${fetchFailureMessage(err)}`;
+    }
     if (!text) return undefined;
     try {
       return JSON.parse(text);

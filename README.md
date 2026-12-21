@@ -25,7 +25,7 @@ What changed in each version is in the [Changelog](#changelog).
 - **Node.js 22.13+** (developed on 24)
 - **pnpm** (`npm i -g pnpm`) — only to build from source
 - **Claude Code CLI** (`claude`) available on your `PATH` — the orchestrator shells out to it.
-- An **OpenProject** instance and an **API key**.
+- An **OpenProject** instance (tested with 14 and 18) and an **API key**.
 
 ## Install (no clone)
 
@@ -449,6 +449,12 @@ live OpenProject or Claude Code process is needed. `pnpm build` (tsc), `pnpm typ
 packages and their tests) and `pnpm lint` must also pass. CI runs all four on Linux and Windows,
 with Node 22.13 and 24, for every push to `main` and every pull request.
 
+`pnpm test:integration` calls every MCP tool against a real OpenProject. The
+[integration workflow](.github/workflows/integration.yml) runs it against OpenProject 14 and 18 in
+Docker for every push to `main`, every pull request and once a week. The tests write only into that
+throwaway container. The weekly run also fails once a newer OpenProject major is published, as a
+reminder to add it. [CONTRIBUTING.md](CONTRIBUTING.md#tests) shows how to run it yourself.
+
 ## Releasing
 
 All packages share one [semver](https://semver.org/) version; the root `package.json` is the
@@ -497,6 +503,9 @@ What changed in each release, newest first. Changes merged but not released yet 
 **Unreleased**.
 
 ### Unreleased
+
+**Added**
+- CI runs every tool against real OpenProject 14 and 18 on each change and weekly.
 
 **Fixed**
 - `list_time_entries` with `workPackageId` works on OpenProject 16.0 and older. It failed there with

@@ -502,6 +502,15 @@ Every change lists itself under **Unreleased** in the [Changelog](#changelog). B
 What changed in each release, newest first. Changes merged but not released yet are under
 **Unreleased**.
 
+### Unreleased
+
+**Fixed**
+- `--doctor` no longer reports "All checks passed" when a server other than OpenProject answers with
+  JSON, and explains an empty answer instead of printing "Cannot read properties of undefined". For a
+  429 or another unexpected status it says that the server answered, not to check the VPN or proxy.
+- An error that comes back as a web page (from a proxy, or from another server at that address) is now
+  one line with its status and title, in `--doctor` and in every tool, instead of the whole HTML page.
+
 ### 0.4.7 — 2026-12-22
 
 **Changed**

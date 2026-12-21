@@ -504,8 +504,9 @@ What changed in each release, newest first. Changes merged but not released yet 
   reached through this server: they concern the SDK's HTTP transports and OAuth client (this
   server speaks stdio), URL parsing it does not rely on, or oversized input from the local MCP
   client. The package now ships no dependency with a known advisory. Tool input schemas mean the
-  same; a field that takes a string or null is now written as `"type": ["string", "null"]`
-  instead of `anyOf`, and invalid tool arguments get a shorter error.
+  same; a field that takes one of two simple types (a string or null, a string or a number) is now
+  written as a `type` list, e.g. `"type": ["string", "null"]`, instead of `anyOf`, and invalid
+  tool arguments get a shorter error.
 
 **Fixed**
 - A request that gets no response in time now says so, e.g.

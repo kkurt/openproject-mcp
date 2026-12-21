@@ -510,7 +510,9 @@ What changed in each release, newest first. Changes merged but not released yet 
 **Fixed**
 - `list_time_entries` with `workPackageId` works on OpenProject 16.0 and older. It failed there with
   "Multiple field constraints have been violated". The filter now comes from the work package itself,
-  in the form that OpenProject version expects.
+  in the form that OpenProject version expects. When the work package cannot be found, or shows the
+  user no time entries (for example because time tracking is off in its project), the tool now says
+  so instead of querying time entries.
 
 ### 0.4.5 — 2026-12-21
 

@@ -496,6 +496,15 @@ Every change lists itself under **Unreleased** in the [Changelog](#changelog). B
 What changed in each release, newest first. Changes merged but not released yet are under
 **Unreleased**.
 
+### Unreleased
+
+**Fixed**
+- `get_work_package` and `create_relation` (dry runs too) work again on OpenProject 15 and later.
+  Since 0.4.3 they failed there with "answered with a redirect (HTTP 308)": OpenProject moved the
+  list of a work package's relations, and 0.4.3 stopped following redirects. Relations are now read
+  from where OpenProject moved them, page by page, so a work package with more than 20 relations
+  lists all of them.
+
 ### 0.4.4 — 2026-12-21
 
 **Security**

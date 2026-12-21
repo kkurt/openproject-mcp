@@ -749,7 +749,7 @@ describe('getWorkPackage assembly', () => {
       http.get(`${BASE}/api/v3/work_packages/42/activities`, () =>
         HttpResponse.json(halCollection([activityHal(10, 'first comment'), activityHal(11, '')])),
       ),
-      http.get(`${BASE}/api/v3/work_packages/42/relations`, () => HttpResponse.json(halCollection([]))),
+      http.get(`${BASE}/api/v3/relations`, () => HttpResponse.json(halCollection([]))),
       http.get(`${BASE}/api/v3/work_packages/42/attachments`, () => HttpResponse.json(halCollection([]))),
     );
     const wp = await makeClient().getWorkPackage(42);
@@ -758,6 +758,38 @@ describe('getWorkPackage assembly', () => {
     expect(wp.comments).toHaveLength(1);
     expect(wp.comments[0]?.comment).toBe('first comment');
     expect(wp.relations).toContainEqual(expect.objectContaining({ type: 'parent', targetId: 40 }));
+  });
+});
+
+describe('getRelations', () => {
+  it('reads the relations collection with an involved filter, page by page', async () => {
+    const seen: Array<{ filters: unknown; pageSize: string | null; offset: string | null }> = [];
+    server.use(
+      // OpenProject 15+ (measured on 18.0.2): the per-work-package list is deprecated and permanently moved.
+      http.get(`${BASE}/api/v3/work_packages/42/relations`, () =>
+        new HttpResponse(null, {
+          status: 308,
+          headers: { Location: '/api/v3/relations?filters=[{"involved":{"operator":"=","values":["42"]}}]' },
+        }),
+      ),
+      http.get(`${BASE}/api/v3/relations`, ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        seen.push({ filters: JSON.parse(params.get('filters') ?? 'null'), pageSize: params.get('pageSize'), offset: params.get('offset') });
+        const offset = Number(params.get('offset'));
+        const page = offset === 1 ? [relationHal(7, 'blocks', 'blocked', 42, 50)] : [relationHal(8, 'relates', 'relates', 60, 42)];
+        return HttpResponse.json(halCollection(page, { total: 2, count: 1, pageSize: 200, offset }));
+      }),
+    );
+    const relations = await makeClient().getRelations(42);
+    expect(relations.map((r) => [r.id, r.type, r.targetId])).toEqual([
+      [7, 'blocks', 50],
+      [8, 'relates', 60],
+    ]);
+    const filters = [{ involved: { operator: '=', values: ['42'] } }];
+    expect(seen).toEqual([
+      { filters, pageSize: '200', offset: '1' },
+      { filters, pageSize: '200', offset: '2' },
+    ]);
   });
 });
 
@@ -1354,7 +1386,7 @@ describe('relations', () => {
     server.use(
       http.get(`${BASE}/api/v3/work_packages/42`, () => HttpResponse.json(workPackageHal({ _links: { addRelation } }))),
       http.get(`${BASE}/api/v3/work_packages/50`, () => HttpResponse.json(workPackageHal({ id: 50, subject: 'Deploy' }))),
-      http.get(`${BASE}/api/v3/work_packages/42/relations`, () =>
+      http.get(`${BASE}/api/v3/relations`, () =>
         HttpResponse.json(halCollection([relationHal(7, 'blocks', 'blocked', 50, 42), relationHal(8, 'relates', 'relates', 42, 60)])),
       ),
     );
@@ -1374,7 +1406,7 @@ describe('relations', () => {
     server.use(
       http.get(`${BASE}/api/v3/work_packages/42`, () => HttpResponse.json(workPackageHal())),
       http.get(`${BASE}/api/v3/work_packages/50`, () => HttpResponse.json(workPackageHal({ id: 50 }))),
-      http.get(`${BASE}/api/v3/work_packages/42/relations`, () => HttpResponse.json(halCollection([]))),
+      http.get(`${BASE}/api/v3/relations`, () => HttpResponse.json(halCollection([]))),
     );
     expect((await makeClient().previewRelation(42, { type: 'relates', targetId: 50 })).canAddRelation).toBe(false);
   });

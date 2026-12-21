@@ -341,11 +341,11 @@ export class OpenProjectClient {
     return (await this.allElements(`/projects/${encodeURIComponent(String(projectId))}/versions`)).map(map.mapVersion);
   }
 
-  /** Every element of a collection, page by page. */
-  private async allElements(path: string): Promise<HalResource[]> {
+  /** Every element of a collection, page by page; `query` is sent with each page (e.g. filters). */
+  private async allElements(path: string, query: Record<string, string> = {}): Promise<HalResource[]> {
     const all: HalResource[] = [];
     for (let offset = 1; ; offset += 1) {
-      const col = await this.http.get<HalCollection>(path, { query: { pageSize: 200, offset } });
+      const col = await this.http.get<HalCollection>(path, { query: { ...query, pageSize: 200, offset } });
       const page = col._embedded?.elements ?? [];
       all.push(...page);
       if (page.length === 0 || all.length >= col.total) return all;
@@ -725,9 +725,13 @@ export class OpenProjectClient {
     };
   }
 
+  /**
+   * The relations a work package is at either end of. Read from the relations collection: since
+   * OpenProject 15 the per-work-package list answers 308 (deprecated), and the collection is paged.
+   */
   async getRelations(id: number | string): Promise<RelationDTO[]> {
-    const col = await this.http.get<HalCollection>(`/work_packages/${id}/relations`);
-    return (col._embedded?.elements ?? []).map((e) => map.mapRelation(e, Number(id)));
+    const filters = serializeFilters([{ involved: { operator: '=', values: [String(id)] } }]);
+    return (await this.allElements('/relations', { filters })).map((e) => map.mapRelation(e, Number(id)));
   }
 
   async getAttachments(id: number | string): Promise<AttachmentDTO[]> {

@@ -502,7 +502,7 @@ Every change lists itself under **Unreleased** in the [Changelog](#changelog). B
 What changed in each release, newest first. Changes merged but not released yet are under
 **Unreleased**.
 
-### Unreleased
+### 0.4.8 — 2026-12-22
 
 **Fixed**
 - `--doctor` no longer reports "All checks passed" when a server other than OpenProject answers with

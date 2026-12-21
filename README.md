@@ -496,6 +496,13 @@ Every change lists itself under **Unreleased** in the [Changelog](#changelog). B
 What changed in each release, newest first. Changes merged but not released yet are under
 **Unreleased**.
 
+### Unreleased
+
+**Fixed**
+- `list_time_entries` with `workPackageId` works on OpenProject 16.0 and older. It failed there with
+  "Multiple field constraints have been violated". The filter now comes from the work package itself,
+  in the form that OpenProject version expects.
+
 ### 0.4.5 — 2026-12-21
 
 **Fixed**

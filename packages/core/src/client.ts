@@ -1136,9 +1136,7 @@ export class OpenProjectClient {
       filters.push({ project_id: { operator: '=', values: [projectId] } });
     }
     if (params.workPackageId !== undefined) {
-      // OpenProject 18 dropped the work_package filter for the polymorphic entity.
-      filters.push({ entity_type: { operator: '=', values: ['WorkPackage'] } });
-      filters.push({ entity_id: { operator: '=', values: [String(params.workPackageId)] } });
+      filters.push(...(await this.workPackageTimeEntryFilters(params.workPackageId)));
     }
     if (params.user) {
       filters.push({ user_id: { operator: '=', values: [await this.timeEntryUserId(params.user, params.projectId)] } });
@@ -1147,6 +1145,31 @@ export class OpenProjectClient {
       filters.push({ spent_on: { operator: '<>d', values: [params.spentAfter ?? '', params.spentBefore ?? ''] } });
     }
     return filters;
+  }
+
+  /**
+   * The filter for one work package's time entries, taken from its own timeEntries link, because the
+   * form depends on the OpenProject version: work_package_id up to 16.0, entity_type + entity_id later.
+   */
+  private async workPackageTimeEntryFilters(id: number): Promise<Filter[]> {
+    const wp = await this.http.get<HalResource>(`/work_packages/${id}`);
+    const href = map.linkHref(wp, 'timeEntries');
+    if (!href) {
+      throw new AuthError(
+        `Work package ${id} shows this user no time entries: time tracking may be off in its project, ` +
+          'or the user may not view time entries.',
+        403,
+      );
+    }
+    const unexpected = `Unexpected timeEntries link on work package ${id}: ${href}`;
+    let filters: unknown;
+    try {
+      filters = JSON.parse(new URL(href, 'http://link.invalid').searchParams.get('filters') ?? 'null');
+    } catch (err) {
+      throw new Error(unexpected, { cause: err });
+    }
+    if (!Array.isArray(filters)) throw new Error(unexpected);
+    return filters as Filter[];
   }
 
   /** "me" and ids go to the filter as they are; a name is looked up among the project's assignees. */

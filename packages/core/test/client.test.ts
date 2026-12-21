@@ -1413,6 +1413,14 @@ describe('relations', () => {
 });
 
 describe('time entries', () => {
+  const ENTITY_FILTERS = [
+    { entity_type: { operator: '=', values: ['WorkPackage'] } },
+    { entity_id: { operator: '=', values: ['42'] } },
+  ];
+  /** A work package's timeEntries link as OpenProject builds it: the collection with that version's filter. */
+  const timeEntriesLink = (filters: unknown[], subPath = '') => ({
+    href: `${subPath}/api/v3/time_entries?filters=${encodeURIComponent(JSON.stringify(filters))}`,
+  });
   const queryOf = (url: string) => {
     const params = new URL(url).searchParams;
     return {
@@ -1426,6 +1434,7 @@ describe('time entries', () => {
   it('listTimeEntries filters by project, work package, user and spent-on range, newest first', async () => {
     const seen: Array<ReturnType<typeof queryOf>> = [];
     server.use(
+      http.get(`${BASE}/api/v3/work_packages/42`, () => HttpResponse.json(workPackageHal({ _links: { timeEntries: timeEntriesLink(ENTITY_FILTERS) } }))),
       http.get(`${BASE}/api/v3/projects/demo`, () => HttpResponse.json({ _type: 'Project', id: 3, identifier: 'demo', name: 'Demo' })),
       http.get(`${BASE}/api/v3/time_entries`, ({ request }) => {
         seen.push(queryOf(request.url));
@@ -1474,6 +1483,52 @@ describe('time entries', () => {
         },
       ],
     });
+  });
+
+  it('listTimeEntries by work package takes the filter from its timeEntries link (OpenProject 14-16)', async () => {
+    const seen: unknown[][] = [];
+    const legacy = [{ work_package_id: { operator: '=', values: ['42'] } }];
+    server.use(
+      // OpenProject under a sub-path: only the link's filters are used, not its path.
+      http.get(`${BASE}/api/v3/work_packages/42`, () =>
+        HttpResponse.json(workPackageHal({ _links: { timeEntries: timeEntriesLink(legacy, '/openproject') } })),
+      ),
+      http.get(`${BASE}/api/v3/time_entries`, ({ request }) => {
+        seen.push(queryOf(request.url).filters);
+        return HttpResponse.json(halCollection([]));
+      }),
+    );
+    await makeClient().listTimeEntries({ workPackageId: 42 });
+    expect(seen).toEqual([legacy]);
+  });
+
+  it('listTimeEntries by work package says when the work package shows no time entries', async () => {
+    let listed = false;
+    server.use(
+      http.get(`${BASE}/api/v3/work_packages/42`, () => HttpResponse.json(workPackageHal())),
+      http.get(`${BASE}/api/v3/time_entries`, () => {
+        listed = true;
+        return HttpResponse.json(halCollection([]));
+      }),
+    );
+    const call = makeClient().listTimeEntries({ workPackageId: 42 });
+    await expect(call).rejects.toBeInstanceOf(AuthError);
+    await expect(call).rejects.toThrow(
+      'Work package 42 shows this user no time entries: time tracking may be off in its project, or the user may not view time entries.',
+    );
+    expect(listed).toBe(false);
+  });
+
+  it('listTimeEntries by work package names the link when its filters are not JSON', async () => {
+    const href = '/api/v3/time_entries?filters=%5Bnot-json';
+    server.use(
+      http.get(`${BASE}/api/v3/work_packages/42`, () =>
+        HttpResponse.json(workPackageHal({ _links: { timeEntries: { href } } })),
+      ),
+    );
+    await expect(makeClient().listTimeEntries({ workPackageId: 42 })).rejects.toThrow(
+      `Unexpected timeEntries link on work package 42: ${href}`,
+    );
   });
 
   it("a numeric project needs no lookup, a range may be open, and a user name is found among the project's assignees", async () => {

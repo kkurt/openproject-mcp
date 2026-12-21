@@ -502,6 +502,18 @@ Every change lists itself under **Unreleased** in the [Changelog](#changelog). B
 What changed in each release, newest first. Changes merged but not released yet are under
 **Unreleased**.
 
+### Unreleased
+
+**Changed**
+- `--doctor` hints at the actual cause: a wrong address or missing sub-path when something other than
+  the OpenProject API answers (404, or a page that is not JSON), and the OpenProject server itself on a
+  5xx. It used to suggest checking the network for all of these.
+
+**Fixed**
+- A response that starts and then stops arriving now fails after 30 seconds without data instead of
+  about 5 minutes. A slow download that keeps arriving is not cut. Like other network failures, a read
+  is retried, and a write is not: its error says to check whether the change was applied.
+
 ### 0.4.6 — 2026-12-22
 
 **Added**

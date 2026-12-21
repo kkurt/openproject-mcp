@@ -502,7 +502,7 @@ Every change lists itself under **Unreleased** in the [Changelog](#changelog). B
 What changed in each release, newest first. Changes merged but not released yet are under
 **Unreleased**.
 
-### Unreleased
+### 0.4.6 — 2026-12-22
 
 **Added**
 - CI runs every tool against real OpenProject 14 and 18 on each change and weekly.

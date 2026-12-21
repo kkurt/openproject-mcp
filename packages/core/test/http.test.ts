@@ -76,7 +76,14 @@ describe('HttpClient auth & errors', () => {
 describe('error bodies that are not OpenProject errors', () => {
   it.each([
     ['a page with a title', '<html>\r\n<head><title>502 Bad Gateway</title></head></html>', 'HTTP 502 with a web page instead of an API answer ("502 Bad Gateway")'],
-    ['a page without one', '<!DOCTYPE HTML><html><body>Oops</body></html>', 'HTTP 502 with a web page instead of an API answer'],
+    ['a page without one', '<!DOCTYPE HTML><html><body>Oops</body></html>', 'HTTP 502 with a web page instead of an API answer ("Oops")'],
+    [
+      'a page with an empty title, a style and a script',
+      '<html><head><title> </title><style>p > a {}</style></head><body><h1>Access\n denied</h1><SCRIPT>if (a < b) {}</SCRIPT><p>Ask IT</p></body></html>',
+      'HTTP 502 with a web page instead of an API answer ("Access denied Ask IT")',
+    ],
+    ['a page with a long text', `<html><body>${'x'.repeat(500)}</body></html>`, `HTTP 502 with a web page instead of an API answer ("${'x'.repeat(200)}")`],
+    ['a page without any text', '<html><body><img src="down.png"></body></html>', 'HTTP 502 with a web page instead of an API answer'],
     ['an XHTML page', '<?xml version="1.0"?>\n<!-- proxy -->\n<!DOCTYPE html PUBLIC "x"><html><title>Down</title></html>', 'HTTP 502 with a web page instead of an API answer ("Down")'],
     ['XML that is no page', '<?xml version="1.0"?><error>Down</error>', '<?xml version="1.0"?><error>Down</error>'],
     ['plain text', 'upstream <html> unavailable', 'upstream <html> unavailable'],

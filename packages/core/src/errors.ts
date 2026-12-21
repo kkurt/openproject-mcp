@@ -96,14 +96,20 @@ export function extractErrorInfo(body: unknown): { message: string; details: Ope
   return { message: 'OpenProject API error', details: [] };
 }
 
-/** One line for an HTML error page (from a proxy or another web server), or undefined for any other body. */
+/**
+ * One line for an HTML error page (from a proxy or another web server), with its title or else the start
+ * of its visible text; undefined for any other body.
+ */
 function htmlPageMessage(status: number, body: unknown): string | undefined {
   if (typeof body !== 'string') return undefined;
   // The start is enough, and keeps the searches fast however large or malformed the page is.
   const start = body.slice(0, 10_000).replace(/<\?[^>]*>|<!--[^]*?-->/g, '');
   if (!/^\s*<(!doctype html|html)\b/i.test(start)) return undefined;
-  const title = /<title[^>]*>([^<]*)</i.exec(start)?.[1]?.replace(/\s+/g, ' ').trim().slice(0, 100);
-  return `HTTP ${status} with a web page instead of an API answer${title ? ` ("${title}")` : ''}`;
+  const title = /<title[^>]*>([^<]*)</i.exec(start)?.[1] ?? '';
+  // An unclosed script or tag runs to the end, so each search passes over the page only once.
+  const text = start.replace(/<(script|style)\b[^]*?(?:<\/\1>|$)/gi, ' ').replace(/<[^>]*(?:>|$)/g, ' ');
+  const says = [title, text].map((s) => s.replace(/\s+/g, ' ').trim().slice(0, 200)).find((s) => s !== '');
+  return `HTTP ${status} with a web page instead of an API answer${says ? ` ("${says}")` : ''}`;
 }
 
 /**

@@ -179,7 +179,14 @@ export class HttpClient {
   private async doFetch(url: string, init: RequestInit): Promise<Response> {
     if (!this.timeoutMs) return this.fetchImpl(url, init);
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    // fetch rejects with the abort reason, so the error says it timed out (not "This operation was aborted").
+    const timer = setTimeout(
+      () =>
+        controller.abort(
+          new DOMException(`Request timed out: no response within ${this.timeoutMs / 1000} s`, 'TimeoutError'),
+        ),
+      this.timeoutMs,
+    );
     try {
       return await this.fetchImpl(url, { ...init, signal: controller.signal });
     } finally {

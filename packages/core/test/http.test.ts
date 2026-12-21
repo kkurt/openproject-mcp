@@ -127,6 +127,20 @@ describe('HttpClient retry/backoff', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(3);
     expect(sleep).toHaveBeenCalledTimes(2);
   });
+
+  it('says a request timed out, and after how long', async () => {
+    // Stands in for fetch: an aborted request rejects with the signal's reason.
+    const fetchImpl = vi.fn(
+      (_input: string, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+        }),
+    );
+    const client = new HttpClient({ url: BASE, apiKey: 'k', fetchImpl, maxRetries: 0, timeoutMs: 50 });
+    const err = (await client.get('/x').catch((e) => e)) as NetworkError;
+    expect(err).toBeInstanceOf(NetworkError);
+    expect(err.message).toBe('Request timed out: no response within 0.05 s');
+  });
 });
 
 describe('HttpClient.getBinaryByHref', () => {

@@ -507,6 +507,10 @@ What changed in each release, newest first. Changes merged but not released yet 
   same; a field that takes a string or null is now written as `"type": ["string", "null"]`
   instead of `anyOf`, and invalid tool arguments get a shorter error.
 
+**Fixed**
+- A request that gets no response in time now says so, e.g.
+  `Request timed out: no response within 30 s`, instead of `This operation was aborted`.
+
 ### 0.4.3 — 2026-12-21
 
 **Fixed**

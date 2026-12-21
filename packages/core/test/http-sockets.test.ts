@@ -75,6 +75,17 @@ describe('HttpClient network failures (real fetch)', () => {
     expect(err.message).toMatch(/^fetch failed \(UND_ERR_SOCKET\)\. The request may have reached OpenProject/);
     expect(op.seen).toHaveLength(1);
   });
+
+  it('says a write timed out, and does not resend it', async () => {
+    const op = await serve(() => {}); // reads the request, never answers
+    const client = new HttpClient({ url: op.url, apiKey: 'k', sleep: async () => {}, maxRetries: 2, timeoutMs: 200 });
+    const err = (await client.post('/time_entries', {}).catch((e) => e)) as NetworkError;
+    expect(err).toBeInstanceOf(NetworkError);
+    expect(err.message).toMatch(
+      /^Request timed out: no response within 0\.2 s\. The request may have reached OpenProject/,
+    );
+    expect(op.seen).toHaveLength(1);
+  });
 });
 
 describe('HttpClient redirects (real fetch)', () => {

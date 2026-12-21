@@ -496,6 +496,17 @@ Every change lists itself under **Unreleased** in the [Changelog](#changelog). B
 What changed in each release, newest first. Changes merged but not released yet are under
 **Unreleased**.
 
+### Unreleased
+
+**Security**
+- Bundled dependencies updated: the MCP TypeScript SDK 1.29.0 → 1.32.3, zod 4.4.3 → 4.6.7 and
+  fast-uri 3.1.3 → 3.1.9. As far as we can tell, none of their published advisories could be
+  reached through this server: they concern the SDK's HTTP transports and OAuth client (this
+  server speaks stdio), URL parsing it does not rely on, or oversized input from the local MCP
+  client. The package now ships no dependency with a known advisory. Tool input schemas mean the
+  same; a field that takes a string or null is now written as `"type": ["string", "null"]`
+  instead of `anyOf`, and invalid tool arguments get a shorter error.
+
 ### 0.4.3 — 2026-12-21
 
 **Fixed**

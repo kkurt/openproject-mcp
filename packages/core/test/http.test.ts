@@ -280,7 +280,7 @@ describe('HttpClient write retries', () => {
     const client = makeClient({ fetchImpl, sleep: async () => {}, maxRetries: 2 });
     const err = (await client.post('/time_entries', {}).catch((e) => e)) as NetworkError;
     expect(err).toBeInstanceOf(NetworkError);
-    expect(err.message).toBe('fetch failed');
+    expect(err.message).toBe('fetch failed (ECONNREFUSED)');
     expect(fetchImpl).toHaveBeenCalledTimes(3);
   });
 

@@ -502,6 +502,9 @@ What changed in each release, newest first. Changes merged but not released yet 
   reported as done; reads lost the API key on a redirect to another host. Every API request now
   stops with an error that names the `OPENPROJECT_URL` to set, e.g. the `https://` address
   for an `http://` one. Attachment downloads still follow redirects.
+- A network error names its cause instead of a bare `fetch failed`, e.g.
+  `fetch failed (ECONNREFUSED)` when nothing listens at the URL or `fetch failed (ENOTFOUND)`
+  for a host that cannot be resolved.
 
 ### 0.4.2 — 2026-12-21
 

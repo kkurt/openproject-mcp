@@ -3,9 +3,9 @@
  * that use it, and these tests pin what the real fetch does (redirects, socket error shapes).
  */
 import http from 'node:http';
-import type { AddressInfo } from 'node:net';
+import net, { type AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { HttpClient, RedirectError } from '@openproject-agent/core';
+import { HttpClient, NetworkError, RedirectError } from '@openproject-agent/core';
 
 interface Seen {
   method: string;
@@ -38,10 +38,44 @@ async function serve(
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen };
 }
 
+/** A port on 127.0.0.1 that nothing listens on (it was free a moment ago). */
+async function closedPort(): Promise<number> {
+  const probe = net.createServer();
+  await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve));
+  const { port } = probe.address() as AddressInfo;
+  await new Promise<void>((resolve, reject) => probe.close((err) => (err ? reject(err) : resolve())));
+  return port;
+}
+
 const json = (res: http.ServerResponse, body: string): void => {
   res.writeHead(200, { 'content-type': 'application/json' });
   res.end(body);
 };
+
+describe('HttpClient network failures (real fetch)', () => {
+  it('resends a write whose connect is refused, and names the cause', async () => {
+    let calls = 0;
+    const fetchImpl = (input: string, init?: RequestInit): Promise<Response> => {
+      calls += 1;
+      return fetch(input, init);
+    };
+    const url = `http://127.0.0.1:${await closedPort()}`;
+    const client = new HttpClient({ url, apiKey: 'k', fetchImpl, sleep: async () => {}, maxRetries: 2, timeoutMs: 0 });
+    const err = (await client.post('/time_entries', {}).catch((e) => e)) as NetworkError;
+    expect(err).toBeInstanceOf(NetworkError);
+    expect(err.message).toBe('fetch failed (ECONNREFUSED)');
+    expect(calls).toBe(3);
+  });
+
+  it('does not resend a write the server dropped after reading it', async () => {
+    const op = await serve((req) => req.socket.destroy());
+    const client = new HttpClient({ url: op.url, apiKey: 'k', sleep: async () => {}, timeoutMs: 0 });
+    const err = (await client.post('/time_entries', {}).catch((e) => e)) as NetworkError;
+    expect(err).toBeInstanceOf(NetworkError);
+    expect(err.message).toMatch(/^fetch failed \(UND_ERR_SOCKET\)\. The request may have reached OpenProject/);
+    expect(op.seen).toHaveLength(1);
+  });
+});
 
 describe('HttpClient redirects (real fetch)', () => {
   it('refuses to follow a redirect for a write, so the comment is not turned into a read', async () => {

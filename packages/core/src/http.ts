@@ -69,6 +69,13 @@ function neverSent(err: unknown): boolean {
   return beforeSending(cause);
 }
 
+/** fetch's message ("fetch failed") with the code of the socket error in `cause` (ECONNREFUSED, ENOTFOUND, ...). */
+function fetchFailureMessage(err: unknown): string {
+  const message = (err as Error | null)?.message || 'network request failed';
+  const code = ((err as { cause?: unknown } | null)?.cause as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && !message.includes(code) ? `${message} (${code})` : message;
+}
+
 /**
  * The error for a 3xx answer to an API request. Following it would turn a POST into a GET (301/302) and
  * any write into a GET (303), so the write would be dropped and reported as done, and fetch drops the
@@ -206,7 +213,7 @@ export class HttpClient {
         res = await this.doFetch(url, init);
       } catch (err) {
         const unsent = neverSent(err);
-        lastError = new NetworkError((err as Error)?.message || 'network request failed', 0, {
+        lastError = new NetworkError(fetchFailureMessage(err), 0, {
           cause: err,
           note: unsent ? undefined : note,
         });

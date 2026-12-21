@@ -185,7 +185,7 @@ describe('write tools', () => {
   });
 
   it('log_time, then list_time_entries by work package and by project', async () => {
-    // Time on another work package too, so that a filter that is ignored shows up.
+    // Time on another work package too, so that an ignored work package filter shows up.
     await ok('log_time', { workPackageId: first, hours: 0.25, comment: 'Integration test.' });
     await ok('log_time', { workPackageId: created, hours: 0.5, comment: 'Integration test.' });
     expect(await ok('list_time_entries', { workPackageId: created })).toMatchObject({

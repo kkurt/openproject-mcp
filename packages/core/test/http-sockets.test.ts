@@ -4,6 +4,7 @@
  */
 import http from 'node:http';
 import net, { type AddressInfo } from 'node:net';
+import { gzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AuthError, HttpClient, NetworkError, RedirectError } from '@openproject-agent/core';
 
@@ -102,6 +103,18 @@ describe('HttpClient network failures (real fetch)', () => {
     expect(err).toBeInstanceOf(NetworkError);
     expect(err.message).toBe('Request timed out: the response stopped arriving for 0.2 s');
     expect(op.seen).toHaveLength(2);
+  });
+
+  it('times out a compressed response that stops arriving', async () => {
+    const op = await serve((_req, res) => {
+      const body = gzipSync(JSON.stringify({ text: 'x'.repeat(1000) }));
+      res.writeHead(200, { 'content-type': 'application/json', 'content-encoding': 'gzip' });
+      res.write(body.subarray(0, body.length - 10));
+    });
+    const client = new HttpClient({ url: op.url, apiKey: 'k', maxRetries: 0, timeoutMs: 200 });
+    const err = (await client.get('/users/me').catch((e) => e)) as NetworkError;
+    expect(err).toBeInstanceOf(NetworkError);
+    expect(err.message).toBe('Request timed out: the response stopped arriving for 0.2 s');
   });
 
   it('does not resend a write whose response stops arriving', async () => {

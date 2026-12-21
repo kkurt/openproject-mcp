@@ -225,9 +225,11 @@ performs a live auth + project-listing round-trip, and ends with a one-line fix 
 - **Tools missing in an open session** — tools load at session start; start a new session.
 - **"The server at OPENPROJECT_URL answered with a redirect"** — `OPENPROJECT_URL` is not the
   address OpenProject is served at: typically `http://` where the server redirects to
-  `https://`, or a missing sub-path. Set it to the address the message names. Redirects are
-  not followed on purpose: a followed redirect turns a write into a read (the change is lost)
-  and drops the API key on another host.
+  `https://`, or a missing sub-path. Set it to the address the message names. If it names a
+  sign-in page instead, a proxy or single sign-on in front of OpenProject asks for a browser
+  login: let `/api/v3` through it. Redirects are not followed on purpose: a followed redirect
+  can turn a write into a read (the change is lost), and it drops the API key on another
+  origin (another scheme, host or port, so `http://` to `https://` too).
 - **`claude mcp list` says Connected but the session says "Server not found"** (Windows) —
   drive-letter casing split-brain: `~/.claude.json` can hold *two* project entries for the
   same folder (`C:/...` and `c:/...`), and the registration may have landed in the one your
@@ -497,12 +499,13 @@ What changed in each release, newest first. Changes merged but not released yet 
 ### Unreleased
 
 **Fixed**
-- A redirect from the OpenProject URL is no longer followed. Following it turned a write
-  (comment, new or updated work package, time entry) into a read, so the change was lost but
-  reported as done; reads lost the API key on a redirect to another host. Every API request now
-  stops with an error that names the `OPENPROJECT_URL` to set, e.g. the `https://` address
-  for an `http://` one. Attachment downloads still follow redirects.
-- A network error names its cause instead of a bare `fetch failed`, e.g.
+- A redirect from the OpenProject URL is no longer followed. Following it turned a write into
+  a read (a comment, new work package, time entry or relation on a 301/302; any write on a 303),
+  so the change was lost but reported as done, and a redirect to another origin (`http://` to
+  `https://` included) dropped the API key. Every API request now stops with an error that
+  names where it was sent and, when it can tell, the `OPENPROJECT_URL` to set, e.g. the
+  `https://` address for an `http://` one. Attachment downloads still follow redirects.
+- An API request's network error names its cause instead of a bare `fetch failed`, e.g.
   `fetch failed (ECONNREFUSED)` when nothing listens at the URL or `fetch failed (ENOTFOUND)`
   for a host that cannot be resolved.
 

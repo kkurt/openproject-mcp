@@ -102,7 +102,9 @@ describe('runDoctor', () => {
     ['a 404', async () => new (await import('@openproject-agent/core')).NotFoundError('Not found', 404), 'not the OpenProject API'],
     ['a page that is not JSON', async () => new SyntaxError('Unexpected token <'), 'not the OpenProject API'],
     ['a 500', async () => new (await import('@openproject-agent/core')).ServerError('Internal error', 500), 'OpenProject (or a proxy in front of it) is failing'],
-    ['a 429', async () => new (await import('@openproject-agent/core')).RateLimitError('Too many requests', 429), 'answered HTTP 429'],
+    ['a 429', async () => new (await import('@openproject-agent/core')).RateLimitError('Too many requests', 429), 'limiting requests'],
+    // OpenProject answers 400 to a host name it is not configured with, nginx to http:// on an https port.
+    ['a 400', async () => new (await import('@openproject-agent/core')).OpenProjectError('Invalid host_name configuration', 400), 'the scheme (http or https) and the host name'],
   ])('reports %s as a connection failure with a hint for that cause', async (_label, makeError, expected) => {
     const error = await makeError();
     const { io, lines } = harness(

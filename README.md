@@ -506,8 +506,9 @@ What changed in each release, newest first. Changes merged but not released yet 
 
 **Fixed**
 - `--doctor` no longer reports "All checks passed" when a server other than OpenProject answers with
-  JSON, and explains an empty answer instead of printing "Cannot read properties of undefined". For a
-  429 or another unexpected status it says that the server answered, not to check the VPN or proxy.
+  JSON, and explains an empty answer instead of printing "Cannot read properties of undefined". When a server
+  answers with an unexpected status, it no longer points at the VPN or proxy: for a 429 it says to wait,
+  for others such as a 400 to check the scheme and the host name in `OPENPROJECT_URL`.
 - An error that comes back as a web page (from a proxy, or from another server at that address) is now
   one line with its status and title, in `--doctor` and in every tool, instead of the whole HTML page.
 

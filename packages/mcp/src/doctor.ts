@@ -9,6 +9,7 @@ import {
   NotOpenProjectError,
   OpenProjectClient,
   OpenProjectError,
+  RateLimitError,
   RedirectError,
   ServerError,
 } from '@openproject-agent/core';
@@ -40,8 +41,14 @@ function connectionHint(err: unknown): string {
   if (err instanceof ServerError) {
     return hint('the URL is reachable, but OpenProject (or a proxy in front of it) is failing. Try again later or check the OpenProject server logs.');
   }
+  if (err instanceof RateLimitError) {
+    return hint('the URL is reachable, but the server is limiting requests (HTTP 429). Wait a moment and try again.');
+  }
+  // Mostly a 400: OpenProject refuses a host name it is not configured with, a web server http:// on an https port.
   if (err instanceof OpenProjectError && err.status > 0) {
-    return hint(`the URL is reachable, but the server answered HTTP ${err.status}. Wait a moment and try again; if it stays, check the OpenProject (or proxy) logs.`);
+    return hint(
+      `a server answered HTTP ${err.status}. Check the scheme (http or https) and the host name in OPENPROJECT_URL: it must be the one OpenProject is configured with. Otherwise check the OpenProject (or proxy) logs.`,
+    );
   }
   return hint('check the URL is reachable from this machine (VPN/proxy?) and uses the correct scheme/host.');
 }

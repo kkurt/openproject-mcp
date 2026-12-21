@@ -496,7 +496,7 @@ Every change lists itself under **Unreleased** in the [Changelog](#changelog). B
 What changed in each release, newest first. Changes merged but not released yet are under
 **Unreleased**.
 
-### Unreleased
+### 0.4.4 — 2026-12-21
 
 **Security**
 - Bundled dependencies updated: the MCP TypeScript SDK 1.29.0 → 1.32.3, zod 4.4.3 → 4.6.7 and

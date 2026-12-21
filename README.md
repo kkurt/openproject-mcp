@@ -502,7 +502,7 @@ Every change lists itself under **Unreleased** in the [Changelog](#changelog). B
 What changed in each release, newest first. Changes merged but not released yet are under
 **Unreleased**.
 
-### Unreleased
+### 0.4.9 — 2026-12-22
 
 **Fixed**
 - `--doctor` blames the API key only when OpenProject itself rejects it. A 401 or 403 from something in

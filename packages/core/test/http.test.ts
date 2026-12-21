@@ -10,6 +10,7 @@ import {
   RedirectError,
   ServerError,
   UnprocessableError,
+  errorFromResponse,
   parseRetryAfter,
 } from '@openproject-agent/core';
 
@@ -69,6 +70,19 @@ describe('HttpClient auth & errors', () => {
     expect(err).toBeInstanceOf(UnprocessableError);
     expect(err.status).toBe(422);
     expect(err.details.map((d) => d.message)).toContain('subject is required');
+  });
+});
+
+describe('error bodies that are not OpenProject errors', () => {
+  it.each([
+    ['a page with a title', '<html>\r\n<head><title>502 Bad Gateway</title></head></html>', 'HTTP 502 with a web page instead of an API answer ("502 Bad Gateway")'],
+    ['a page without one', '<!DOCTYPE HTML><html><body>Oops</body></html>', 'HTTP 502 with a web page instead of an API answer'],
+    ['plain text', 'upstream <html> unavailable', 'upstream <html> unavailable'],
+  ])('%s', (_label, body, message) => {
+    const err = errorFromResponse(502, body);
+    expect(err).toBeInstanceOf(ServerError);
+    expect(err.message).toBe(message);
+    expect(err.body).toBe(body);
   });
 });
 

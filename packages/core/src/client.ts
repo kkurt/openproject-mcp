@@ -6,7 +6,14 @@
  */
 import { HttpClient, type HttpClientOptions } from './http.js';
 import { buildCustomFieldPatch } from './custom-fields.js';
-import { AuthError, ConflictError, NotFoundError, OpenProjectError, UnprocessableError } from './errors.js';
+import {
+  AuthError,
+  ConflictError,
+  NotFoundError,
+  NotOpenProjectError,
+  OpenProjectError,
+  UnprocessableError,
+} from './errors.js';
 import {
   assigneeIdFilter,
   closedStatusFilter,
@@ -308,7 +315,10 @@ export class OpenProjectClient {
 
   async getCurrentUser(): Promise<UserDTO> {
     if (!this.currentUserCache) {
-      const hal = await this.http.get<HalResource>('/users/me');
+      const hal = await this.http.get<HalResource | undefined>('/users/me');
+      if (hal?._type !== 'User') {
+        throw new NotOpenProjectError('The server at OPENPROJECT_URL did not return an OpenProject user for /api/v3/users/me', 0);
+      }
       this.currentUserCache = map.mapUser(hal);
     }
     return this.currentUserCache;

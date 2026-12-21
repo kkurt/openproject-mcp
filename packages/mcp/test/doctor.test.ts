@@ -1,3 +1,5 @@
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { describe, expect, it, vi } from 'vitest';
 import { runDoctor } from '@openproject-agent/mcp';
 
@@ -100,6 +102,7 @@ describe('runDoctor', () => {
     ['a 404', async () => new (await import('@openproject-agent/core')).NotFoundError('Not found', 404), 'not the OpenProject API'],
     ['a page that is not JSON', async () => new SyntaxError('Unexpected token <'), 'not the OpenProject API'],
     ['a 500', async () => new (await import('@openproject-agent/core')).ServerError('Internal error', 500), 'OpenProject (or a proxy in front of it) is failing'],
+    ['a 429', async () => new (await import('@openproject-agent/core')).RateLimitError('Too many requests', 429), 'answered HTTP 429'],
   ])('reports %s as a connection failure with a hint for that cause', async (_label, makeError, expected) => {
     const error = await makeError();
     const { io, lines } = harness(
@@ -113,6 +116,38 @@ describe('runDoctor', () => {
     expect(out).toContain(expected);
     expect(out.match(/➜ Fix:/g)).toHaveLength(1);
     expect(out).not.toContain('auth FAILED');
+  });
+
+  it.each([
+    ['JSON from another service', 200, 'application/json', '{"status":"ok"}', 'did not return an OpenProject user'],
+    ['an empty answer', 200, 'text/plain', '', 'did not return an OpenProject user'],
+    [
+      'an HTML 404 page',
+      404,
+      'text/html',
+      '<!DOCTYPE html>\n<html><head>\n<title>\n  Page not\n found </title></head><body><p>nothing here</p></body></html>',
+      'connection FAILED: HTTP 404 with a web page instead of an API answer ("Page not found")',
+    ],
+  ])('does not take %s for OpenProject', async (_label, status, type, body, expected) => {
+    const server = http.createServer((_req, res) => {
+      res.writeHead(status, { 'content-type': type });
+      res.end(body);
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const lines: string[] = [];
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      const env = { OPENPROJECT_URL: url, OPENPROJECT_API_KEY: 'k', OPENPROJECT_NO_ENV_FILE: '1' };
+      expect(await runDoctor({ log: (l) => lines.push(l), env })).toBe(2);
+      const out = lines.join('\n');
+      expect(out).toContain(expected);
+      expect(out).toContain('not the OpenProject API');
+      expect(out).not.toContain('nothing here');
+      expect(out).not.toContain('auth OK');
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 
   it.each([

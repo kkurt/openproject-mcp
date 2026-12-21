@@ -63,6 +63,8 @@ export class RateLimitError extends OpenProjectError {}
 export class ServerError extends OpenProjectError {}
 /** Transport failure (DNS, socket, timeout) before a complete response was received. status === 0. */
 export class NetworkError extends OpenProjectError {}
+/** A successful answer that OpenProject would not give: another server is at that address. status === 0. */
+export class NotOpenProjectError extends OpenProjectError {}
 
 /** Pull a human message + per-field details out of an OpenProject HAL error body. */
 export function extractErrorInfo(body: unknown): { message: string; details: OpenProjectErrorDetail[] } {
@@ -94,6 +96,13 @@ export function extractErrorInfo(body: unknown): { message: string; details: Ope
   return { message: 'OpenProject API error', details: [] };
 }
 
+/** One line for an HTML error page (from a proxy or another web server), or undefined for any other body. */
+function htmlPageMessage(status: number, body: unknown): string | undefined {
+  if (typeof body !== 'string' || !/^\s*<(!doctype html|html)\b/i.test(body)) return undefined;
+  const title = /<title[^>]*>([^<]*)</i.exec(body)?.[1]?.replace(/\s+/g, ' ').trim().slice(0, 100);
+  return `HTTP ${status} with a web page instead of an API answer${title ? ` ("${title}")` : ''}`;
+}
+
 /**
  * Build the correct typed error for an HTTP status + parsed body. `note` is
  * appended to the server's message (e.g. that a failed write may have been applied).
@@ -103,7 +112,9 @@ export function errorFromResponse(
   body: unknown,
   extra: { retryAfterMs?: number; note?: string } = {},
 ): OpenProjectError {
-  const { message, details } = extractErrorInfo(body);
+  const info = extractErrorInfo(body);
+  const details = info.details;
+  const message = htmlPageMessage(status, body) ?? info.message;
   const options: OpenProjectErrorOptions = { details, body, retryAfterMs: extra.retryAfterMs, note: extra.note };
   if (status === 401 || status === 403) return new AuthError(message, status, options);
   if (status === 404) return new NotFoundError(message, status, options);

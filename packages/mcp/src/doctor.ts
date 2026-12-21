@@ -4,7 +4,14 @@
  * doctor mode never speaks MCP): env status (masked), .env search results, and
  * a live API round-trip. Exits non-zero with a one-line fix hint on failure.
  */
-import { NotFoundError, OpenProjectClient, OpenProjectError, RedirectError, ServerError } from '@openproject-agent/core';
+import {
+  NotFoundError,
+  NotOpenProjectError,
+  OpenProjectClient,
+  OpenProjectError,
+  RedirectError,
+  ServerError,
+} from '@openproject-agent/core';
 import { applyEnvFallback, maskValue, type EnvFallbackResult } from './env.js';
 import { DEFAULT_PROTECTED_TRANSITIONS, DEFAULT_START_STATUS } from './config.js';
 
@@ -24,14 +31,17 @@ function connectionHint(err: unknown): string {
   if (err instanceof RedirectError) {
     return hint('change OPENPROJECT_URL as the message above says, in the registration env or a .env file listed above.');
   }
-  // A 404 on the API, or a page instead of JSON: something answers there, but not OpenProject's API.
-  if (err instanceof NotFoundError || err instanceof SyntaxError) {
+  // A 404 on the API, a page instead of JSON, or no OpenProject user: something else answers there.
+  if (err instanceof NotFoundError || err instanceof SyntaxError || err instanceof NotOpenProjectError) {
     return hint(
       'a server answers at OPENPROJECT_URL, but not the OpenProject API. Check the address, including the sub-path if OpenProject is served under one (e.g. https://example.com/openproject).',
     );
   }
   if (err instanceof ServerError) {
     return hint('the URL is reachable, but OpenProject (or a proxy in front of it) is failing. Try again later or check the OpenProject server logs.');
+  }
+  if (err instanceof OpenProjectError && err.status > 0) {
+    return hint(`the URL is reachable, but the server answered HTTP ${err.status}. Wait a moment and try again; if it stays, check the OpenProject (or proxy) logs.`);
   }
   return hint('check the URL is reachable from this machine (VPN/proxy?) and uses the correct scheme/host.');
 }

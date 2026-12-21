@@ -98,8 +98,11 @@ export function extractErrorInfo(body: unknown): { message: string; details: Ope
 
 /** One line for an HTML error page (from a proxy or another web server), or undefined for any other body. */
 function htmlPageMessage(status: number, body: unknown): string | undefined {
-  if (typeof body !== 'string' || !/^\s*<(!doctype html|html)\b/i.test(body)) return undefined;
-  const title = /<title[^>]*>([^<]*)</i.exec(body)?.[1]?.replace(/\s+/g, ' ').trim().slice(0, 100);
+  if (typeof body !== 'string') return undefined;
+  // The start is enough, and keeps the searches fast however large or malformed the page is.
+  const start = body.slice(0, 10_000).replace(/<\?[^>]*>|<!--[^]*?-->/g, '');
+  if (!/^\s*<(!doctype html|html)\b/i.test(start)) return undefined;
+  const title = /<title[^>]*>([^<]*)</i.exec(start)?.[1]?.replace(/\s+/g, ' ').trim().slice(0, 100);
   return `HTTP ${status} with a web page instead of an API answer${title ? ` ("${title}")` : ''}`;
 }
 

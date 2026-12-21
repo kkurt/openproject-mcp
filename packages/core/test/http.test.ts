@@ -77,6 +77,8 @@ describe('error bodies that are not OpenProject errors', () => {
   it.each([
     ['a page with a title', '<html>\r\n<head><title>502 Bad Gateway</title></head></html>', 'HTTP 502 with a web page instead of an API answer ("502 Bad Gateway")'],
     ['a page without one', '<!DOCTYPE HTML><html><body>Oops</body></html>', 'HTTP 502 with a web page instead of an API answer'],
+    ['an XHTML page', '<?xml version="1.0"?>\n<!-- proxy -->\n<!DOCTYPE html PUBLIC "x"><html><title>Down</title></html>', 'HTTP 502 with a web page instead of an API answer ("Down")'],
+    ['XML that is no page', '<?xml version="1.0"?><error>Down</error>', '<?xml version="1.0"?><error>Down</error>'],
     ['plain text', 'upstream <html> unavailable', 'upstream <html> unavailable'],
   ])('%s', (_label, body, message) => {
     const err = errorFromResponse(502, body);

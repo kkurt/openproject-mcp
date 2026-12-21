@@ -49,15 +49,39 @@ jobs:
       - run: pnpm build
 
       - name: Start OpenProject ${{ matrix.openproject }}
+        id: start
         env:
           OPENPROJECT_MAJOR: ${{ matrix.openproject }}
         run: node scripts/openproject-it.mjs start "$OPENPROJECT_MAJOR"
+
+      # A local run serves OpenProject with admin/admin: it must not be reachable from the network.
+      - name: OpenProject listens on loopback only
+        run: |
+          ports=$(docker port openproject-it)
+          echo "$ports"
+          if [ -z "$ports" ] || echo "$ports" | grep -qv '^80/tcp -> 127\.0\.0\.1:'; then
+            echo "::error::openproject-it must be published on 127.0.0.1 only"
+            exit 1
+          fi
 
       - run: pnpm test:integration
 
       - name: OpenProject log tail
         if: failure()
         run: docker logs --tail 150 openproject-it
+
+      - name: Stop leaves no container or volume behind
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: |
+          volumes=$(docker inspect --format '{{range .Mounts}}{{.Name}} {{end}}' openproject-it)
+          if [ -z "$volumes" ]; then echo "::error::openproject-it has no volumes to check"; exit 1; fi
+          node scripts/openproject-it.mjs stop
+          for v in $volumes; do
+            if docker volume inspect "$v" > /dev/null 2>&1; then
+              echo "::error::stop left volume $v behind"
+              exit 1
+            fi
+          done
 
   newer-major:
     name: Newer OpenProject major

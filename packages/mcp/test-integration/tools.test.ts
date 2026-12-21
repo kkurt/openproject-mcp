@@ -195,6 +195,8 @@ describe('write tools', () => {
     });
     const inProject = await ok<{ timeEntries: Array<{ workPackageId: number }> }>('list_time_entries', { projectId: DEMO });
     expect(inProject.timeEntries.map((e) => e.workPackageId)).toEqual(expect.arrayContaining([first, created]));
+    // Nothing is logged in the other project, so an ignored project filter shows up here.
+    expect(await ok('list_time_entries', { projectId: SCRUM })).toMatchObject({ total: 0, timeEntries: [] });
   });
 
   it('list_time_entries says so when time tracking is off in the project', async () => {

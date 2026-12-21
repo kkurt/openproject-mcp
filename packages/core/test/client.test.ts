@@ -1531,6 +1531,18 @@ describe('time entries', () => {
     );
   });
 
+  it('listTimeEntries by work package names the link when it carries no filter list', async () => {
+    const href = '/api/v3/time_entries';
+    server.use(
+      http.get(`${BASE}/api/v3/work_packages/42`, () =>
+        HttpResponse.json(workPackageHal({ _links: { timeEntries: { href } } })),
+      ),
+    );
+    await expect(makeClient().listTimeEntries({ workPackageId: 42 })).rejects.toThrow(
+      `Unexpected timeEntries link on work package 42: ${href}`,
+    );
+  });
+
   it("a numeric project needs no lookup, a range may be open, and a user name is found among the project's assignees", async () => {
     const seen: unknown[][] = [];
     server.use(
